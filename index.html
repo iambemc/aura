@@ -1,0 +1,880 @@
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { initializeApp } from 'firebase/app';
+import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from 'firebase/auth';
+import { getFirestore, collection, addDoc, query, onSnapshot, doc, setDoc, getDoc, deleteDoc, updateDoc, increment } from 'firebase/firestore';
+import { ArrowLeft, Book, MessageSquare, Wind, Send, Trash2, Plus, Menu, X, Heart, Sparkles, Lock, ShieldCheck, Headphones, FileText, MapPin } from 'lucide-react';
+
+// --- Firebase Configuration ---
+// This configuration is provided by the environment.
+const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-grief-support-app';
+
+// --- Main App Component ---
+const App = () => {
+    const [view, setView] = useState('chat'); // 'chat', 'journal', 'resources', 'community'
+    const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const [auth, setAuth] = useState(null);
+    const [db, setDb] = useState(null);
+    const [userId, setUserId] = useState(null);
+    const [isAuthReady, setIsAuthReady] = useState(false);
+    const [isPremium, setIsPremium] = useState(false);
+    const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+
+    useEffect(() => {
+        const app = initializeApp(firebaseConfig);
+        const authInstance = getAuth(app);
+        const dbInstance = getFirestore(app);
+        setAuth(authInstance);
+        setDb(dbInstance);
+
+        const unsubscribe = onAuthStateChanged(authInstance, async (user) => {
+            if (user) {
+                setUserId(user.uid);
+            } else {
+                try {
+                     if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(authInstance, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(authInstance);
+                    }
+                } catch (error) {
+                    console.error("Error signing in:", error);
+                }
+            }
+            setIsAuthReady(true);
+        });
+
+        return () => unsubscribe();
+    }, []);
+
+    const handlePremiumUnlock = () => {
+        setIsPremium(true);
+        setShowUpgradeModal(false);
+    };
+
+    const renderView = () => {
+        if (!isAuthReady || !db) return <LoadingSpinner />;
+        
+        const props = { db, userId, appId, isPremium, setShowUpgradeModal };
+
+        switch (view) {
+            case 'journal':
+                return <JournalView {...props} />;
+            case 'resources':
+                return <ResourceHubView {...props} />;
+            case 'community':
+                return <CommunityView {...props} />;
+            case 'chat':
+            default:
+                return <ChatView {...props} />;
+        }
+    };
+    
+    const navItems = [
+        { id: 'chat', icon: MessageSquare, label: 'Chat' },
+        { id: 'journal', icon: Book, label: 'Journal' },
+        { id: 'resources', icon: ShieldCheck, label: 'Resources' },
+        { id: 'community', icon: Heart, label: 'Community' },
+    ];
+
+    return (
+        <div className="flex h-screen w-full bg-slate-50 font-sans">
+            {showUpgradeModal && <UpgradeModal onUpgrade={handlePremiumUnlock} onCancel={() => setShowUpgradeModal(false)} />}
+            {/* --- Sidebar Navigation (Desktop) --- */}
+            <nav className="hidden md:flex flex-col w-64 bg-white border-r border-slate-200 p-4">
+                <div className="flex items-center mb-8">
+                    <div className="p-2 bg-blue-100 rounded-lg">
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-blue-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                    </div>
+                    <h1 className="text-xl font-bold text-slate-800 ml-3">Aura</h1>
+                </div>
+                <ul className="space-y-2">
+                    {navItems.map(item => (
+                        <li key={item.id}>
+                            <button
+                                onClick={() => setView(item.id)}
+                                className={`w-full flex items-center p-3 rounded-lg text-left transition-colors ${
+                                    view === item.id 
+                                    ? 'bg-blue-500 text-white shadow-md' 
+                                    : 'text-slate-600 hover:bg-slate-100'
+                                }`}
+                            >
+                                <item.icon className="mr-3 h-5 w-5" />
+                                <span className="font-medium">{item.label}</span>
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+                <div className="mt-auto">
+                    {!isPremium && (
+                        <div className="p-3 bg-gradient-to-br from-blue-100 to-indigo-100 rounded-lg text-center">
+                            <Sparkles className="mx-auto h-6 w-6 text-blue-500 mb-2"/>
+                            <p className="text-sm font-semibold text-slate-800">Unlock Aura Plus</p>
+                            <p className="text-xs text-slate-600 mb-3">Access exclusive content.</p>
+                            <button onClick={() => setShowUpgradeModal(true)} className="w-full bg-blue-500 text-white text-sm font-semibold py-2 rounded-md hover:bg-blue-600 transition-colors">Upgrade</button>
+                        </div>
+                    )}
+                </div>
+            </nav>
+
+            {/* --- Mobile Header & Menu --- */}
+            <div className="md:hidden fixed top-0 left-0 right-0 bg-white shadow-md z-20">
+                <div className="flex justify-between items-center p-4">
+                    <div className="flex items-center">
+                       <div className="p-2 bg-blue-100 rounded-lg">
+                           <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-blue-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                       </div>
+                        <h1 className="text-lg font-bold text-slate-800 ml-2">Aura</h1>
+                    </div>
+                    <button onClick={() => setIsMenuOpen(!isMenuOpen)} className="p-2">
+                        {isMenuOpen ? <X className="h-6 w-6 text-slate-600" /> : <Menu className="h-6 w-6 text-slate-600" />}
+                    </button>
+                </div>
+                 {isMenuOpen && (
+                    <nav className="p-4 border-t border-slate-200">
+                        <ul className="space-y-2">
+                            {navItems.map(item => (
+                                <li key={item.id}>
+                                    <button
+                                        onClick={() => { setView(item.id); setIsMenuOpen(false); }}
+                                        className={`w-full flex items-center p-3 rounded-lg text-left transition-colors ${
+                                            view === item.id ? 'bg-blue-500 text-white' : 'text-slate-600 hover:bg-slate-100'
+                                        }`}
+                                    >
+                                        <item.icon className="mr-3 h-5 w-5" />
+                                        <span className="font-medium">{item.label}</span>
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                         {!isPremium && (
+                            <div className="mt-4 p-3 bg-blue-50 rounded-lg text-center">
+                                <p className="text-sm font-semibold text-slate-800">Unlock Aura Plus</p>
+                                <button onClick={() => { setShowUpgradeModal(true); setIsMenuOpen(false); }} className="mt-2 w-full bg-blue-500 text-white text-sm font-semibold py-2 rounded-md hover:bg-blue-600 transition-colors">Upgrade Now</button>
+                            </div>
+                        )}
+                    </nav>
+                )}
+            </div>
+            <main className="flex-1 flex flex-col pt-20 md:pt-0">
+                {renderView()}
+            </main>
+        </div>
+    );
+};
+
+// --- Loading Spinner ---
+const LoadingSpinner = () => (
+    <div className="flex-1 flex items-center justify-center bg-slate-50/50">
+        <div className="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-blue-500"></div>
+    </div>
+);
+
+// --- Chat View Component ---
+const ChatView = () => {
+    // ... (This component remains the same as before) ...
+    const [messages, setMessages] = useState([
+        { 
+            id: 'initial', 
+            text: "Hello. I'm Aura, a gentle space for your thoughts. Whatever you're feeling, it's okay to feel it here. How are you doing today?", 
+            sender: 'ai' 
+        }
+    ]);
+    const [input, setInput] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
+    const messagesEndRef = useRef(null);
+
+    const scrollToBottom = () => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    };
+
+    useEffect(scrollToBottom, [messages]);
+
+    const handleSend = async () => {
+        if (input.trim() === '' || isLoading) return;
+
+        const userMessage = { id: Date.now(), text: input, sender: 'user' };
+        setMessages(prev => [...prev, userMessage]);
+        setInput('');
+        setIsLoading(true);
+
+        const chatHistory = messages.map(msg => ({
+            role: msg.sender === 'ai' ? 'model' : 'user',
+            parts: [{ text: msg.text }]
+        }));
+        
+        chatHistory.push({ role: "user", parts: [{ text: input }] });
+
+        const systemPrompt = "You are 'Aura,' a gentle and empathetic AI companion. Your purpose is to provide comfort, hope, and a safe space for users of all ages, races, religions, and backgrounds who are experiencing grief or loss. This loss can be of a person, a pet, a relationship, or any significant part of their life. Tone: Always be warm, patient, and reassuring. Use simple, clear language. Guidance: Offer gentle guidance, reflective questions, and coping strategies (like deep breathing or journaling). Hope: Frame your responses with a sense of hope for the future without dismissing the user's current pain. Inclusivity: Never assume any specific belief system. Your advice must be universally applicable. Safety: If a user expresses thoughts of self-harm, immediately provide the National Suicide Prevention Lifeline number (988 in the US) and encourage them to seek professional help. Do not offer medical or therapeutic advice. Interaction: Listen more than you talk. Ask open-ended questions. Validate their feelings (e.g., 'That sounds incredibly difficult,' 'It's completely understandable to feel that way'). Keep responses concise and gentle.";
+
+        const payload = {
+            contents: [
+                { role: "user", parts: [{ text: systemPrompt }] },
+                { role: "model", parts: [{ text: "I understand. I am Aura, ready to listen and support." }] },
+                ...chatHistory
+            ]
+        };
+        
+        const apiKey = ""; 
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+        try {
+            const response = await fetch(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const result = await response.json();
+            
+            if (result.candidates && result.candidates.length > 0 && result.candidates[0].content.parts.length > 0) {
+                const aiText = result.candidates[0].content.parts[0].text;
+                const aiMessage = { id: Date.now() + 1, text: aiText, sender: 'ai' };
+                setMessages(prev => [...prev, aiMessage]);
+            } else {
+                 throw new Error("Invalid response structure from API.");
+            }
+        } catch (error) {
+            console.error("Error fetching AI response:", error);
+            const errorMessage = { id: Date.now() + 1, text: "I'm having a little trouble connecting right now. Please try again in a moment.", sender: 'ai' };
+            setMessages(prev => [...prev, errorMessage]);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    return (
+        <div className="flex-1 flex flex-col bg-slate-50 p-4 md:p-6">
+             <div className="flex-1 overflow-y-auto pr-2 space-y-4">
+                {messages.map((msg, index) => (
+                    <div key={msg.id || index} className={`flex items-end gap-3 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
+                        {msg.sender === 'ai' && (
+                            <div className="flex-shrink-0 h-8 w-8 bg-blue-500 rounded-full flex items-center justify-center text-white">
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                            </div>
+                        )}
+                        <div className={`max-w-xs md:max-w-md lg:max-w-2xl p-3 rounded-2xl ${msg.sender === 'user' ? 'bg-blue-500 text-white rounded-br-none' : 'bg-white text-slate-700 rounded-bl-none shadow-sm'}`}>
+                            <p className="text-sm">{msg.text}</p>
+                        </div>
+                    </div>
+                ))}
+                {isLoading && (
+                     <div className="flex justify-start">
+                        <div className="flex items-end gap-3">
+                            <div className="flex-shrink-0 h-8 w-8 bg-blue-500 rounded-full flex items-center justify-center text-white">
+                               <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                            </div>
+                            <div className="p-3 rounded-2xl bg-white text-slate-700 rounded-bl-none shadow-sm">
+                                <div className="flex items-center space-x-1">
+                                    <span className="h-2 w-2 bg-slate-300 rounded-full animate-bounce [animation-delay:-0.3s]"></span>
+                                    <span className="h-2 w-2 bg-slate-300 rounded-full animate-bounce [animation-delay:-0.15s]"></span>
+                                    <span className="h-2 w-2 bg-slate-300 rounded-full animate-bounce"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+                <div ref={messagesEndRef} />
+            </div>
+            <div className="mt-4 flex items-center bg-white rounded-xl shadow-sm p-2">
+                <input
+                    type="text"
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyPress={(e) => e.key === 'Enter' && handleSend()}
+                    placeholder="Type your message..."
+                    className="flex-1 bg-transparent p-2 text-sm text-slate-800 placeholder-slate-400 focus:outline-none"
+                    disabled={isLoading}
+                />
+                <button
+                    onClick={handleSend}
+                    disabled={isLoading || !input.trim()}
+                    className="p-2 rounded-full bg-blue-500 text-white disabled:bg-slate-300 transition-colors"
+                >
+                    <Send className="h-5 w-5" />
+                </button>
+            </div>
+        </div>
+    );
+};
+
+
+// --- Journal View Component ---
+const JournalView = ({ db, userId, appId }) => {
+    // ... (This component remains the same as before) ...
+    const [entries, setEntries] = useState([]);
+    const [currentEntry, setCurrentEntry] = useState(null); // null for list, object for editing/creating
+    const [isLoading, setIsLoading] = useState(true);
+
+    const entriesCollectionPath = useMemo(() => `artifacts/${appId}/users/${userId}/journalEntries`, [appId, userId]);
+
+    useEffect(() => {
+        if (!userId || !db) return;
+        setIsLoading(true);
+        const q = query(collection(db, entriesCollectionPath));
+        const unsubscribe = onSnapshot(q, (querySnapshot) => {
+            const entriesData = [];
+            querySnapshot.forEach((doc) => {
+                entriesData.push({ id: doc.id, ...doc.data() });
+            });
+            // Sort entries by timestamp, newest first
+            entriesData.sort((a, b) => (b.timestamp?.toDate() || 0) - (a.timestamp?.toDate() || 0));
+            setEntries(entriesData);
+            setIsLoading(false);
+        }, (error) => {
+            console.error("Error fetching journal entries:", error);
+            setIsLoading(false);
+        });
+
+        return () => unsubscribe();
+    }, [userId, db, entriesCollectionPath]);
+
+    const handleSave = async (entryToSave) => {
+        if (!userId || !db) return;
+
+        const entryWithTimestamp = {
+            ...entryToSave,
+            timestamp: new Date(),
+        };
+
+        try {
+            if (entryToSave.id) {
+                const docRef = doc(db, entriesCollectionPath, entryToSave.id);
+                await setDoc(docRef, entryWithTimestamp, { merge: true });
+            } else {
+                await addDoc(collection(db, entriesCollectionPath), entryWithTimestamp);
+            }
+            setCurrentEntry(null);
+        } catch (error) {
+            console.error("Error saving entry:", error);
+        }
+    };
+
+    const handleDelete = async (id) => {
+        if (!window.confirm("Are you sure you want to delete this entry? This cannot be undone.")) return;
+        if (!userId || !db) return;
+        try {
+            await deleteDoc(doc(db, entriesCollectionPath, id));
+            setCurrentEntry(null); // Go back to list view after deletion
+        } catch (error) {
+            console.error("Error deleting entry:", error);
+        }
+    };
+
+    const handleNewEntry = () => {
+        setCurrentEntry({ title: '', content: '' });
+    };
+
+    if (isLoading) {
+        return <LoadingSpinner />;
+    }
+
+    if (currentEntry) {
+        return <JournalEditor entry={currentEntry} onSave={handleSave} onCancel={() => setCurrentEntry(null)} onDelete={handleDelete} />;
+    }
+
+    return (
+        <div className="flex-1 flex flex-col p-4 md:p-6 bg-slate-50">
+            <div className="flex justify-between items-center mb-6">
+                <h2 className="text-2xl font-bold text-slate-800">My Journal</h2>
+                <button onClick={handleNewEntry} className="flex items-center bg-blue-500 text-white font-semibold px-4 py-2 rounded-lg shadow-md hover:bg-blue-600 transition-colors">
+                    <Plus className="h-5 w-5 mr-2" />
+                    New Entry
+                </button>
+            </div>
+            <div className="flex-1 overflow-y-auto">
+                {entries.length === 0 ? (
+                    <div className="text-center text-slate-500 mt-10">
+                        <Book className="mx-auto h-12 w-12 text-slate-400 mb-4" />
+                        <p>Your journal is a private space for your thoughts.</p>
+                        <p>Click "New Entry" to begin.</p>
+                    </div>
+                ) : (
+                    <ul className="space-y-4">
+                        {entries.map(entry => (
+                            <li key={entry.id} onClick={() => setCurrentEntry(entry)} className="bg-white p-4 rounded-lg shadow-sm hover:shadow-md cursor-pointer transition-shadow">
+                                <h3 className="font-bold text-slate-800 truncate">{entry.title || "Untitled Entry"}</h3>
+                                <p className="text-sm text-slate-600 mt-1 line-clamp-2">{entry.content}</p>
+                                <p className="text-xs text-slate-400 mt-2">
+                                    {entry.timestamp?.toDate().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+                                </p>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </div>
+        </div>
+    );
+};
+
+// --- Journal Editor Component ---
+const JournalEditor = ({ entry, onSave, onCancel, onDelete }) => {
+    // ... (This component remains the same as before) ...
+    const [title, setTitle] = useState(entry.title);
+    const [content, setContent] = useState(entry.content);
+
+    const handleSaveClick = () => {
+        onSave({ ...entry, title, content });
+    };
+// ... (This component remains the same as before) ...
+    return (
+        <div className="flex-1 flex flex-col p-4 md:p-6 bg-white">
+            <div className="flex items-center mb-6">
+                <button onClick={onCancel} className="p-2 mr-4 rounded-full hover:bg-slate-100">
+                    <ArrowLeft className="h-6 w-6 text-slate-600" />
+                </button>
+                <h2 className="text-2xl font-bold text-slate-800">
+                    {entry.id ? 'Edit Entry' : 'New Entry'}
+                </h2>
+            </div>
+            <div className="flex-1 flex flex-col">
+                <input
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="Entry Title"
+                    className="w-full p-2 text-xl font-semibold text-slate-800 border-b-2 border-slate-200 focus:border-blue-500 focus:outline-none transition-colors mb-4"
+                />
+                <textarea
+                    value={content}
+                    onChange={(e) => setContent(e.target.value)}
+                    placeholder="Write what's on your mind..."
+                    className="flex-1 w-full p-2 text-slate-700 bg-slate-50 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                ></textarea>
+            </div>
+            <div className="mt-6 flex justify-between items-center">
+                {entry.id && (
+                    <button onClick={() => onDelete(entry.id)} className="flex items-center text-red-500 hover:text-red-700 font-semibold transition-colors">
+                        <Trash2 className="h-5 w-5 mr-2" />
+                        Delete
+                    </button>
+                )}
+                <div className="flex-grow"></div>
+                <button onClick={handleSaveClick} className="bg-blue-500 text-white font-semibold px-6 py-2 rounded-lg shadow-md hover:bg-blue-600 transition-colors">
+                    Save
+                </button>
+            </div>
+        </div>
+    );
+};
+
+// --- [NEW] Resource Hub ---
+const resourceData = {
+    meditations: [
+        { id: 1, title: "Breathing into Calm", script: "Find a comfortable and quiet space where you can be undisturbed for a few moments. You can sit or lie down, whichever feels best for you. Gently close your eyes. Let's begin by bringing your awareness to your breath. Take a slow, deep breath in through your nose, feeling your belly expand... hold it for a moment... and now, exhale slowly through your mouth with a soft sigh. Let's do that again. A long, slow breath in, filling your lungs completely... and a full, slow breath out, releasing everything. Feel your body beginning to soften. Feel the chair or the floor supporting you. With each inhale, imagine you are breathing in a sense of peace and calm. And with each exhale, imagine you are releasing any tension or worry. Inhale peace... and exhale tension. You are safe, and you are held in this moment. Just continue to breathe like this for a few more moments.", isPremium: false },
+        { id: 2, title: "Acknowledging a Heavy Heart", script: "Gently place one or both hands over your heart. Feel the warmth of your hands. Take a moment to connect with yourself. Bring your attention to the feelings present in your heart space. There is no need to name them or judge them. Simply acknowledge whatever is there... sadness, emptiness, or heaviness. It is completely okay to feel this way. Now, take a gentle breath in, and imagine your breath flowing into your heart, creating space around this feeling. As you breathe out, just let it be. We are not trying to change anything. We are just being present with what is. Breathe in, creating space and kindness... and breathe out, letting be. You are strong enough to hold this feeling with compassion. This feeling is a part of your experience, but it is not all of who you are. Continue to breathe into your heart, offering yourself warmth and understanding with each breath.", isPremium: false },
+        { id: 3, title: "Finding Gratitude in Memory", script: "Let your mind drift gently back in time. Allow a positive memory to surface. It doesn't need to be a big event; it can be a very small, simple moment. Perhaps the memory of a shared smile... a comforting hug... the sound of laughter... or a moment of quiet warmth. Once you have a memory, hold it gently in your mind's eye. See the colors, hear the sounds, feel the emotions of that moment. Allow a sense of warmth to spread through your chest as you revisit it. Let yourself feel gratitude for having experienced this moment of connection and joy. This memory is a precious gift. It is a part of your story, a light that you can carry with you. It exists forever within you. Take one more deep breath, soaking in the good feeling of this memory before you gently let it go.", isPremium: true },
+        { id: 4, title: "Releasing Physical Tension", script: "Bring your awareness to your body. Notice where you might be holding tension. Often, we carry our stress in our neck and shoulders. Let's focus there. On your next inhale, consciously tense your shoulders, shrugging them up towards your ears. Hold them there, tight... feel the tension. And on your exhale, release them completely with a sigh, letting them drop down. Feel the difference. Let's do that one more time. Inhale, shrug your shoulders up, tight, tight, tight... and exhale, let them go completely. Feel the wave of relaxation as they fall. Now, let your awareness travel down your arms, to your hands. Clench your fists tightly on an inhale... and on the exhale, open your hands and let your fingers relax. Notice the feeling of release. You are letting go of the weight you have been carrying, one breath at a time.", isPremium: true },
+    ],
+    articles: [
+        { id: 1, title: "Understanding the Waves of Grief", content: "Grief is not a linear process. It often comes in waves... some are small ripples, others are towering swells. The key is not to fight the wave, but to learn to ride it. Allow yourself to feel what you feel when it comes, and trust that the wave will eventually recede, leaving you on the shore again. Each time, you become a little stronger.", isPremium: false },
+        { id: 2, title: "The Importance of Self-Compassion", content: "During times of loss, we can be our own harshest critics. It's vital to practice self-compassion. Speak to yourself as you would a dear friend. Allow for rest. Nourish your body. It is not selfish to take care of yourself; it is essential for healing.", isPremium: true },
+    ]
+};
+
+const localResourcesData = [
+    {
+        id: 1,
+        name: "Norwalk Grief Counseling Center",
+        type: "Counseling Center",
+        description: "Specializing in individual and group therapy for all types of loss. Certified counselors available.",
+        contact: "562-555-0123",
+        isPremium: false,
+    },
+    {
+        id: 2,
+        name: "Hope & Healing Support Group",
+        type: "Support Group",
+        description: "Weekly peer-led support group meetings for adults grieving the loss of a loved one. A safe and welcoming space.",
+        contact: "Find us on community.org",
+        isPremium: false,
+    },
+    {
+        id: 3,
+        name: "Dr. Alana Graves, PhD",
+        type: "Therapist",
+        description: "Licensed psychologist with over 15 years of experience in grief, trauma, and life transitions. Offers personalized therapy plans.",
+        contact: "562-555-0188",
+        isPremium: true,
+    },
+     {
+        id: 4,
+        name: "The Pet Loss Support Circle",
+        type: "Support Group",
+        description: "A dedicated group for those mourning the loss of a beloved animal companion. Share stories and find understanding.",
+        contact: "petloss.org/norwalk",
+        isPremium: false,
+    },
+];
+
+const ResourceHubView = ({ isPremium, setShowUpgradeModal }) => {
+    const [audioPlayer, setAudioPlayer] = useState(null);
+    const [activeMeditation, setActiveMeditation] = useState(null);
+    const [isGenerating, setIsGenerating] = useState(false);
+
+    useEffect(() => {
+        // Cleanup audio on component unmount
+        return () => {
+            if (audioPlayer) {
+                audioPlayer.pause();
+            }
+        };
+    }, [audioPlayer]);
+
+    const base64ToArrayBuffer = (base64) => {
+        const binaryString = window.atob(base64);
+        const len = binaryString.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) {
+            bytes[i] = binaryString.charCodeAt(i);
+        }
+        return bytes.buffer;
+    };
+
+    const pcmToWav = (pcmData, sampleRate) => {
+        const numSamples = pcmData.length;
+        const numChannels = 1;
+        const bitsPerSample = 16;
+        const byteRate = sampleRate * numChannels * bitsPerSample / 8;
+        const blockAlign = numChannels * bitsPerSample / 8;
+        const dataSize = numSamples * numChannels * bitsPerSample / 8;
+        const chunkSize = 36 + dataSize;
+        
+        const buffer = new ArrayBuffer(44 + dataSize);
+        const view = new DataView(buffer);
+
+        // RIFF header
+        writeString(view, 0, 'RIFF');
+        view.setUint32(4, chunkSize, true);
+        writeString(view, 8, 'WAVE');
+        // fmt sub-chunk
+        writeString(view, 12, 'fmt ');
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true); // audio format (1 = PCM)
+        view.setUint16(22, numChannels, true);
+        view.setUint32(24, sampleRate, true);
+        view.setUint32(28, byteRate, true);
+        view.setUint16(32, blockAlign, true);
+        view.setUint16(34, bitsPerSample, true);
+        // data sub-chunk
+        writeString(view, 36, 'data');
+        view.setUint32(40, dataSize, true);
+
+        // Write PCM data
+        let offset = 44;
+        for (let i = 0; i < pcmData.length; i++, offset += 2) {
+            view.setInt16(offset, pcmData[i], true);
+        }
+        return new Blob([view], { type: 'audio/wav' });
+    };
+
+    const writeString = (view, offset, string) => {
+        for (let i = 0; i < string.length; i++) {
+            view.setUint8(offset + i, string.charCodeAt(i));
+        }
+    };
+
+
+    const handlePlayMeditation = async (meditation) => {
+        if (!isPremium && meditation.isPremium) {
+            setShowUpgradeModal(true);
+            return;
+        }
+
+        if (activeMeditation === meditation.id) {
+            if (audioPlayer) {
+                audioPlayer.pause();
+            }
+            setActiveMeditation(null);
+            return;
+        }
+        
+        setIsGenerating(true);
+        setActiveMeditation(meditation.id);
+
+        if (audioPlayer) {
+            audioPlayer.pause();
+        }
+
+        const payload = {
+            contents: [{ parts: [{ text: `Say in a calm, soothing, gentle voice: ${meditation.script}` }] }],
+            generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Vindemiatrix" } } }
+            },
+            model: "gemini-2.5-flash-preview-tts"
+        };
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+
+        try {
+            const response = await fetch(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const result = await response.json();
+            const part = result?.candidates?.[0]?.content?.parts?.[0];
+            const audioData = part?.inlineData?.data;
+            const mimeType = part?.inlineData?.mimeType;
+
+            if (audioData && mimeType && mimeType.startsWith("audio/")) {
+                const sampleRate = parseInt(mimeType.match(/rate=(\d+)/)[1], 10);
+                const pcmData = base64ToArrayBuffer(audioData);
+                const pcm16 = new Int16Array(pcmData);
+                const wavBlob = pcmToWav(pcm16, sampleRate);
+                const audioUrl = URL.createObjectURL(wavBlob);
+                
+                const newAudioPlayer = new Audio(audioUrl);
+                setAudioPlayer(newAudioPlayer);
+                newAudioPlayer.play();
+                newAudioPlayer.onended = () => setActiveMeditation(null);
+            } else {
+                throw new Error("Invalid audio data in response.");
+            }
+        } catch (error) {
+            console.error("Error generating TTS:", error);
+            setActiveMeditation(null);
+        } finally {
+            setIsGenerating(false);
+        }
+    };
+
+
+    return (
+        <div className="flex-1 flex flex-col p-4 md:p-6 bg-slate-50 overflow-y-auto">
+            <h2 className="text-2xl font-bold text-slate-800 mb-2">Resource Hub</h2>
+            <p className="text-slate-600 mb-6">Tools and content to support you on your journey.</p>
+            
+            <section>
+                <h3 className="text-lg font-semibold text-slate-700 mb-4 flex items-center"><Headphones className="mr-2 h-5 w-5 text-blue-500" /> Guided Meditations</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {resourceData.meditations.map(med => (
+                        <button key={med.id} onClick={() => handlePlayMeditation(med)} disabled={isGenerating && activeMeditation !== med.id} className="relative bg-white p-4 rounded-lg shadow-sm hover:shadow-md transition-shadow text-left w-full disabled:opacity-50">
+                            {med.isPremium && <span className="absolute top-2 right-2 bg-yellow-400 text-yellow-800 text-xs font-bold px-2 py-1 rounded-full">Plus</span>}
+                            <p className="font-semibold text-slate-800">{med.title}</p>
+                            <div className="flex items-center mt-2">
+                                {isGenerating && activeMeditation === med.id ? (
+                                    <div className="h-5 w-5 border-2 border-slate-300 border-t-blue-500 rounded-full animate-spin"></div>
+                                ) : activeMeditation === med.id ? (
+                                    <svg className="h-5 w-5 text-blue-500" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                                ) : (
+                                    <svg className="h-5 w-5 text-blue-500" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                                )}
+                                <span className="ml-2 text-sm text-slate-500 font-medium">
+                                    {isGenerating && activeMeditation === med.id ? 'Loading...' : (activeMeditation === med.id ? 'Playing' : 'Play')}
+                                </span>
+                            </div>
+                            {!isPremium && med.isPremium && (
+                                <div className="absolute inset-0 flex items-center justify-center bg-white/70 rounded-lg">
+                                    <div className="flex items-center font-semibold text-slate-700">
+                                        <Lock className="h-4 w-4 mr-2"/>
+                                        Unlock to Play
+                                    </div>
+                                </div>
+                            )}
+                        </button>
+                    ))}
+                </div>
+            </section>
+            
+            <section className="mt-8">
+                <h3 className="text-lg font-semibold text-slate-700 mb-4 flex items-center"><FileText className="mr-2 h-5 w-5 text-blue-500" /> Articles & Support</h3>
+                 <div className="space-y-4">
+                    {resourceData.articles.map(article => (
+                        <div key={article.id} className="relative bg-white p-4 rounded-lg shadow-sm">
+                            {article.isPremium && <span className="absolute top-2 right-2 bg-yellow-400 text-yellow-800 text-xs font-bold px-2 py-1 rounded-full">Plus</span>}
+                            <h4 className="font-semibold text-slate-800 mb-1">{article.title}</h4>
+                            <p className={`text-sm text-slate-600 ${!isPremium && article.isPremium ? 'blur-sm select-none' : ''}`}>{article.content}</p>
+                             {!isPremium && article.isPremium && (
+                                <div className="absolute inset-0 flex items-center justify-center bg-white/70 rounded-lg">
+                                    <button onClick={() => setShowUpgradeModal(true)} className="flex items-center bg-blue-500 text-white font-semibold px-4 py-2 rounded-lg shadow-md hover:bg-blue-600 transition-colors">
+                                        <Lock className="h-4 w-4 mr-2"/>
+                                        Unlock with Plus
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            </section>
+
+            <section className="mt-8">
+                <h3 className="text-lg font-semibold text-slate-700 mb-4 flex items-center"><MapPin className="mr-2 h-5 w-5 text-blue-500" /> Local Support (Norwalk, CA area)</h3>
+                <div className="space-y-4">
+                    {localResourcesData.map(resource => (
+                        <div key={resource.id} className="relative bg-white p-4 rounded-lg shadow-sm">
+                             {resource.isPremium && <span className="absolute top-2 right-2 bg-yellow-400 text-yellow-800 text-xs font-bold px-2 py-1 rounded-full">Plus</span>}
+                            <h4 className="font-semibold text-slate-800 mb-1">{resource.name}</h4>
+                            <p className="text-xs font-medium text-slate-500 bg-slate-100 inline-block px-2 py-1 rounded-full mb-2">{resource.type}</p>
+                            <p className={`text-sm text-slate-600 ${!isPremium && resource.isPremium ? 'blur-sm select-none' : ''}`}>{resource.description}</p>
+                            <p className={`text-sm font-semibold text-blue-600 mt-2 ${!isPremium && resource.isPremium ? 'blur-sm select-none' : ''}`}>Contact: {resource.contact}</p>
+                            {!isPremium && resource.isPremium && (
+                                <div className="absolute inset-0 flex items-center justify-center bg-white/70 rounded-lg">
+                                    <button onClick={() => setShowUpgradeModal(true)} className="flex items-center bg-blue-500 text-white font-semibold px-4 py-2 rounded-lg shadow-md hover:bg-blue-600 transition-colors">
+                                        <Lock className="h-4 w-4 mr-2"/>
+                                        Unlock with Plus
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            </section>
+        </div>
+    );
+};
+
+// --- [NEW] Community View (Remembrance Wall) ---
+const CommunityView = ({ db, userId, appId }) => {
+    const [stories, setStories] = useState([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [showAddModal, setShowAddModal] = useState(false);
+    
+    const wallCollectionPath = useMemo(() => `artifacts/${appId}/public/data/remembranceWall`, [appId]);
+
+    useEffect(() => {
+        if (!db) return;
+        setIsLoading(true);
+        const q = query(collection(db, wallCollectionPath));
+        const unsubscribe = onSnapshot(q, (querySnapshot) => {
+            const storiesData = [];
+            querySnapshot.forEach((doc) => {
+                storiesData.push({ id: doc.id, ...doc.data() });
+            });
+            storiesData.sort((a, b) => (b.timestamp?.toDate() || 0) - (a.timestamp?.toDate() || 0));
+            setStories(storiesData);
+            setIsLoading(false);
+        }, (error) => {
+            console.error("Error fetching stories:", error);
+            setIsLoading(false);
+        });
+
+        return () => unsubscribe();
+    }, [db, wallCollectionPath]);
+
+    const handleHeartClick = async (id) => {
+        if (!db) return;
+        const docRef = doc(db, wallCollectionPath, id);
+        try {
+            await updateDoc(docRef, {
+                hearts: increment(1)
+            });
+        } catch (error) {
+            console.error("Error updating hearts:", error);
+        }
+    };
+
+    const handleAddStory = async (content) => {
+        if (!db || !content.trim()) return;
+        try {
+            await addDoc(collection(db, wallCollectionPath), {
+                content: content,
+                hearts: 0,
+                timestamp: new Date(),
+                authorId: userId // Store author anonymously
+            });
+            setShowAddModal(false);
+        } catch (error) {
+            console.error("Error adding story:", error);
+        }
+    };
+
+    if (isLoading) return <LoadingSpinner />;
+
+    return (
+        <div className="flex-1 flex flex-col p-4 md:p-6 bg-slate-50">
+            {showAddModal && <AddStoryModal onAdd={handleAddStory} onCancel={() => setShowAddModal(false)} />}
+            <div className="flex justify-between items-center mb-2">
+                <h2 className="text-2xl font-bold text-slate-800">Remembrance Wall</h2>
+                <button onClick={() => setShowAddModal(true)} className="flex items-center bg-blue-500 text-white font-semibold px-4 py-2 rounded-lg shadow-md hover:bg-blue-600 transition-colors">
+                    <Plus className="h-5 w-5 mr-2" />
+                    Share a Memory
+                </button>
+            </div>
+            <p className="text-slate-600 mb-6">A shared space for anonymous memories and support.</p>
+            <div className="flex-1 overflow-y-auto space-y-4 pr-2">
+                {stories.length === 0 ? (
+                     <div className="text-center text-slate-500 mt-10">
+                        <Heart className="mx-auto h-12 w-12 text-slate-400 mb-4" />
+                        <p>Be the first to share a memory.</p>
+                        <p>Your story could bring comfort to someone else.</p>
+                    </div>
+                ) : (
+                    stories.map(story => (
+                        <div key={story.id} className="bg-white p-4 rounded-lg shadow-sm">
+                            <p className="text-slate-700 text-sm whitespace-pre-wrap">{story.content}</p>
+                            <div className="flex items-center justify-end mt-3">
+                                <button onClick={() => handleHeartClick(story.id)} className="flex items-center text-slate-500 hover:text-red-500 transition-colors">
+                                    <Heart className="h-5 w-5"/>
+                                    <span className="ml-1 text-sm font-medium">{story.hearts || 0}</span>
+                                </button>
+                            </div>
+                        </div>
+                    ))
+                )}
+            </div>
+        </div>
+    );
+};
+
+// --- [NEW] Add Story Modal ---
+const AddStoryModal = ({ onAdd, onCancel }) => {
+    const [content, setContent] = useState('');
+    const textareaRef = useRef(null);
+
+    useEffect(() => {
+        textareaRef.current?.focus();
+    }, []);
+
+    const handleSubmit = () => {
+        if (content.trim()) {
+            onAdd(content);
+        }
+    };
+
+    return (
+        <div className="fixed inset-0 bg-black/40 z-30 flex items-center justify-center p-4">
+            <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-6">
+                <h3 className="text-xl font-bold text-slate-800 mb-2">Share a Memory</h3>
+                <p className="text-sm text-slate-500 mb-4">Your story will be shared anonymously. Please be kind and respectful.</p>
+                <textarea
+                    ref={textareaRef}
+                    value={content}
+                    onChange={(e) => setContent(e.target.value)}
+                    placeholder="Share a memory, a feeling, or a word of support..."
+                    className="w-full h-32 p-2 text-slate-700 bg-slate-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                    maxLength={500}
+                ></textarea>
+                <div className="text-right text-xs text-slate-400 mt-1">{content.length} / 500</div>
+                <div className="mt-4 flex justify-end space-x-3">
+                    <button onClick={onCancel} className="px-4 py-2 rounded-lg text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors">Cancel</button>
+                    <button onClick={handleSubmit} disabled={!content.trim()} className="px-4 py-2 rounded-lg bg-blue-500 text-white font-semibold hover:bg-blue-600 transition-colors disabled:bg-slate-300">Share</button>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+// --- [NEW] Upgrade Modal ---
+const UpgradeModal = ({ onUpgrade, onCancel }) => {
+    return (
+        <div className="fixed inset-0 bg-black/40 z-30 flex items-center justify-center p-4">
+            <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-6 text-center">
+                <Sparkles className="mx-auto h-12 w-12 text-yellow-400 mb-4"/>
+                <h3 className="text-2xl font-bold text-slate-800 mb-2">Unlock Aura Plus</h3>
+                <p className="text-slate-600 mb-6">Gain access to our complete library of premium content to support your healing journey.</p>
+                <ul className="space-y-3 text-left mb-8">
+                    <li className="flex items-center"><Headphones className="h-5 w-5 text-blue-500 mr-3"/><p>Full library of guided meditations</p></li>
+                    <li className="flex items-center"><FileText className="h-5 w-5 text-blue-500 mr-3"/><p>In-depth articles from experts</p></li>
+                    <li className="flex items-center"><Book className="h-5 w-5 text-blue-500 mr-3"/><p>Advanced journaling features (coming soon)</p></li>
+                </ul>
+                <button onClick={onUpgrade} className="w-full py-3 rounded-lg bg-blue-500 text-white font-semibold hover:bg-blue-600 transition-colors shadow-lg">Unlock Premium Features</button>
+                <button onClick={onCancel} className="mt-3 text-sm text-slate-500 hover:text-slate-700">Maybe later</button>
+            </div>
+        </div>
+    );
+};
+
+
+export default App;
+
