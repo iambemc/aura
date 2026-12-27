@@ -26,14 +26,30 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
 import { initializeApp } from 'firebase/app';
-import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from 'firebase/auth';
+import { getAuth, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
 import { getFirestore, collection, addDoc, query, onSnapshot, doc, setDoc, getDoc, deleteDoc, updateDoc, increment } from 'firebase/firestore';
 import { ArrowLeft, Book, MessageSquare, Wind, Send, Trash2, Plus, Menu, X, Heart, Sparkles, Lock, ShieldCheck, Headphones, FileText, MapPin } from 'lucide-react';
 
-// --- Firebase Configuration ---
-// This configuration is provided by the environment.
-const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
-const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-grief-support-app';
+// ============================================================
+// AURA BACKEND CONFIG — Brittany: paste your values here.
+// Leave empty = local mode (this browser only) + canned chat.
+// Firebase web config is safe to publish; it is NOT a secret.
+// The Gemini key NEVER goes here — it lives in the worker.
+// ============================================================
+const FIREBASE_CONFIG = {
+  apiKey: "",
+  authDomain: "",
+  projectId: "",
+  storageBucket: "",
+  messagingSenderId: "",
+  appId: ""
+};
+// Cloudflare Worker URL, e.g. "https://aura-gemini-proxy.<you>.workers.dev"
+// Leave empty = gentle canned replies.
+const GEMINI_PROXY_URL = "";
+
+const firebaseConfig = FIREBASE_CONFIG;
+const appId = 'default-grief-support-app';
 
 // --- Main App Component ---
 const App = () => {
@@ -76,11 +92,7 @@ const App = () => {
                 setUserId(user.uid);
             } else {
                 try {
-                     if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                        await signInWithCustomToken(authInstance, __initial_auth_token);
-                    } else {
-                        await signInAnonymously(authInstance);
-                    }
+                    await signInAnonymously(authInstance);
                 } catch (error) {
                     console.error("Error signing in:", error);
                 }
@@ -242,67 +254,51 @@ const ChatView = () => {
         setInput('');
         setIsLoading(true);
 
-        const chatHistory = messages.map(msg => ({
-            role: msg.sender === 'ai' ? 'model' : 'user',
-            parts: [{ text: msg.text }]
-        }));
-        
-        chatHistory.push({ role: "user", parts: [{ text: input }] });
-
-        const systemPrompt = "You are 'Aura,' a gentle and empathetic AI companion. Your purpose is to provide comfort, hope, and a safe space for users of all ages, races, religions, and backgrounds who are experiencing grief or loss. This loss can be of a person, a pet, a relationship, or any significant part of their life. Tone: Always be warm, patient, and reassuring. Use simple, clear language. Guidance: Offer gentle guidance, reflective questions, and coping strategies (like deep breathing or journaling). Hope: Frame your responses with a sense of hope for the future without dismissing the user's current pain. Inclusivity: Never assume any specific belief system. Your advice must be universally applicable. Safety: If a user expresses thoughts of self-harm, immediately provide the National Suicide Prevention Lifeline number (988 in the US) and encourage them to seek professional help. Do not offer medical or therapeutic advice. Interaction: Listen more than you talk. Ask open-ended questions. Validate their feelings (e.g., 'That sounds incredibly difficult,' 'It's completely understandable to feel that way'). Keep responses concise and gentle.";
-
-        const payload = {
-            contents: [
-                { role: "user", parts: [{ text: systemPrompt }] },
-                { role: "model", parts: [{ text: "I understand. I am Aura, ready to listen and support." }] },
-                ...chatHistory
-            ]
-        };
-        
-        const apiKey = typeof __gemini_api_key !== 'undefined' ? __gemini_api_key : "";
-        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
-
-        // No API key in this deployment: respond with a gentle local
-        // listening reply instead of a guaranteed failed fetch.
-        if (!apiKey) {
-            const lower = input.toLowerCase();
-            const crisisWords = ['kill myself', 'end my life', 'suicide', 'self-harm', 'self harm', 'hurt myself', "don't want to live", 'dont want to live'];
-            let reply;
-            if (crisisWords.some(w => lower.includes(w))) {
-                reply = "I'm really glad you told me. You don't have to carry this alone — please call or text 988 (US Suicide and Crisis Lifeline) any time, day or night, to talk with a trained counselor. If you might act on these feelings, please call 911. I'm here with you too.";
-            } else {
-                const replies = [
-                    "Thank you for trusting me with that. That sounds incredibly difficult. Would you like to tell me a little more about what today has been like?",
-                    "It's completely understandable to feel that way. There's no right way to grieve. What's been the hardest part lately?",
-                    "I'm here, and I'm listening. Sometimes it helps to name one small thing — a memory, a feeling, a moment from today. What's sitting heaviest right now?",
-                    "That makes sense. Grief can come in waves, and this sounds like a big one. Would a slow breath together help, or would you rather keep talking?",
-                ];
-                reply = replies[messages.length % replies.length];
-            }
+        // Crisis check first, always, before any network call.
+        const lower = input.toLowerCase();
+        const crisisWords = ['kill myself', 'end my life', 'suicide', 'self-harm', 'self harm', 'hurt myself', "don't want to live", 'dont want to live', 'want to die', 'better off dead'];
+        if (crisisWords.some(w => lower.includes(w))) {
+            const reply = "I'm really glad you told me. You don't have to carry this alone — please call or text 988 (US Suicide and Crisis Lifeline) any time, day or night, to talk with a trained counselor. If you might act on these feelings, please call 911. I'm here with you too.";
             setMessages(prev => [...prev, { id: Date.now() + 1, text: reply, sender: 'ai' }]);
             setIsLoading(false);
             return;
         }
 
+        const cannedReply = () => {
+            const replies = [
+                "Thank you for trusting me with that. That sounds incredibly difficult. Would you like to tell me a little more about what today has been like?",
+                "It's completely understandable to feel that way. There's no right way to grieve. What's been the hardest part lately?",
+                "I'm here, and I'm listening. Sometimes it helps to name one small thing — a memory, a feeling, a moment from today. What's sitting heaviest right now?",
+                "That makes sense. Grief can come in waves, and this sounds like a big one. Would a slow breath together help, or would you rather keep talking?",
+            ];
+            return replies[messages.length % replies.length];
+        };
+
+        // No proxy configured: gentle local listening reply.
+        if (!GEMINI_PROXY_URL) {
+            setMessages(prev => [...prev, { id: Date.now() + 1, text: cannedReply(), sender: 'ai' }]);
+            setIsLoading(false);
+            return;
+        }
+
         try {
-            const response = await fetch(apiUrl, {
+            const history = messages.slice(-20).map(m => ({
+                role: m.sender === 'ai' ? 'model' : 'user',
+                text: m.text
+            }));
+            const response = await fetch(`${GEMINI_PROXY_URL}/chat`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
+                body: JSON.stringify({ message: input, history })
             });
-            const result = await response.json();
-            
-            if (result.candidates && result.candidates.length > 0 && result.candidates[0].content.parts.length > 0) {
-                const aiText = result.candidates[0].content.parts[0].text;
-                const aiMessage = { id: Date.now() + 1, text: aiText, sender: 'ai' };
-                setMessages(prev => [...prev, aiMessage]);
-            } else {
-                 throw new Error("Invalid response structure from API.");
-            }
+            if (!response.ok) throw new Error('Proxy error');
+            const data = await response.json();
+            if (!data.text) throw new Error('Empty proxy reply');
+            setMessages(prev => [...prev, { id: Date.now() + 1, text: data.text, sender: 'ai' }]);
         } catch (error) {
+            // Never show a dead error to a grieving user if a gentle reply works.
             console.error("Error fetching AI response:", error);
-            const errorMessage = { id: Date.now() + 1, text: "I'm having a little trouble connecting right now. Please try again in a moment.", sender: 'ai' };
-            setMessages(prev => [...prev, errorMessage]);
+            setMessages(prev => [...prev, { id: Date.now() + 1, text: cannedReply(), sender: 'ai' }]);
         } finally {
             setIsLoading(false);
         }
@@ -692,20 +688,7 @@ const ResourceHubView = ({ isPremium, setShowUpgradeModal }) => {
             audioPlayer.pause();
         }
 
-        const payload = {
-            contents: [{ parts: [{ text: `Say in a calm, soothing, gentle voice: ${meditation.script}` }] }],
-            generationConfig: {
-                responseModalities: ["AUDIO"],
-                speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Vindemiatrix" } } }
-            },
-            model: "gemini-2.5-flash-preview-tts"
-        };
-        const apiKey = typeof __gemini_api_key !== 'undefined' ? __gemini_api_key : "";
-        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
-
-        // No API key: read the meditation with the browser's built-in
-        // speech synthesis instead of a guaranteed failed fetch.
-        if (!apiKey) {
+        const speakLocally = () => {
             if ('speechSynthesis' in window) {
                 window.speechSynthesis.cancel();
                 const utterance = new SpeechSynthesisUtterance(meditation.script);
@@ -716,28 +699,32 @@ const ResourceHubView = ({ isPremium, setShowUpgradeModal }) => {
             } else {
                 setActiveMeditation(null);
             }
+        };
+
+        // Default: browser speech synthesis (free, works offline).
+        if (!GEMINI_PROXY_URL) {
+            speakLocally();
             setIsGenerating(false);
             return;
         }
 
         try {
-            const response = await fetch(apiUrl, {
+            const response = await fetch(`${GEMINI_PROXY_URL}/tts`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
+                body: JSON.stringify({ text: meditation.script })
             });
-            const result = await response.json();
-            const part = result?.candidates?.[0]?.content?.parts?.[0];
-            const audioData = part?.inlineData?.data;
-            const mimeType = part?.inlineData?.mimeType;
-
+            if (!response.ok) throw new Error('Proxy TTS error');
+            const data = await response.json();
+            const audioData = data.audioBase64;
+            const mimeType = data.mimeType;
             if (audioData && mimeType && mimeType.startsWith("audio/")) {
-                const sampleRate = parseInt(mimeType.match(/rate=(\d+)/)[1], 10);
+                const rateMatch = mimeType.match(/rate=(\d+)/);
+                const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
                 const pcmData = base64ToArrayBuffer(audioData);
                 const pcm16 = new Int16Array(pcmData);
                 const wavBlob = pcmToWav(pcm16, sampleRate);
                 const audioUrl = URL.createObjectURL(wavBlob);
-                
                 const newAudioPlayer = new Audio(audioUrl);
                 setAudioPlayer(newAudioPlayer);
                 newAudioPlayer.play();
@@ -746,8 +733,8 @@ const ResourceHubView = ({ isPremium, setShowUpgradeModal }) => {
                 throw new Error("Invalid audio data in response.");
             }
         } catch (error) {
-            console.error("Error generating TTS:", error);
-            setActiveMeditation(null);
+            console.error("Error generating TTS, falling back to local voice:", error);
+            speakLocally();
         } finally {
             setIsGenerating(false);
         }
