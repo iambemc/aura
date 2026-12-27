@@ -1,4 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Aura — Grief Support</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@18.3.1",
+    "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
+    "firebase/app": "https://esm.sh/firebase@10.14.1/app",
+    "firebase/auth": "https://esm.sh/firebase@10.14.1/auth",
+    "firebase/firestore": "https://esm.sh/firebase@10.14.1/firestore",
+    "lucide-react": "https://esm.sh/lucide-react@0.462.0?external=react"
+  }
+}
+</script>
+<style>html, body, #root { height: 100%; margin: 0; }</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-type="module" data-presets="react">
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { createRoot } from 'react-dom/client';
 import { initializeApp } from 'firebase/app';
 import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from 'firebase/auth';
 import { getFirestore, collection, addDoc, query, onSnapshot, doc, setDoc, getDoc, deleteDoc, updateDoc, increment } from 'firebase/firestore';
@@ -21,7 +47,25 @@ const App = () => {
     const [showUpgradeModal, setShowUpgradeModal] = useState(false);
 
     useEffect(() => {
-        const app = initializeApp(firebaseConfig);
+        // No Firebase config in this deployment: run in local mode
+        // (journal/community persist in this browser via localStorage)
+        // instead of crashing on an empty config.
+        if (!firebaseConfig || !firebaseConfig.apiKey) {
+            setDb('local');
+            setUserId('local-user');
+            setIsAuthReady(true);
+            return;
+        }
+        let app;
+        try {
+            app = initializeApp(firebaseConfig);
+        } catch (error) {
+            console.error("Firebase init failed, falling back to local mode:", error);
+            setDb('local');
+            setUserId('local-user');
+            setIsAuthReady(true);
+            return;
+        }
         const authInstance = getAuth(app);
         const dbInstance = getFirestore(app);
         setAuth(authInstance);
@@ -78,7 +122,7 @@ const App = () => {
     ];
 
     return (
-        <div className="flex h-screen w-full bg-slate-50 font-sans">
+        <div className="flex h-[100dvh] w-full bg-slate-50 font-sans">
             {showUpgradeModal && <UpgradeModal onUpgrade={handlePremiumUnlock} onCancel={() => setShowUpgradeModal(false)} />}
             {/* --- Sidebar Navigation (Desktop) --- */}
             <nav className="hidden md:flex flex-col w-64 bg-white border-r border-slate-200 p-4">
@@ -156,7 +200,7 @@ const App = () => {
                     </nav>
                 )}
             </div>
-            <main className="flex-1 flex flex-col pt-20 md:pt-0">
+            <main className="flex-1 flex flex-col pt-20 md:pt-0 min-h-0 min-w-0">
                 {renderView()}
             </main>
         </div>
@@ -215,8 +259,30 @@ const ChatView = () => {
             ]
         };
         
-        const apiKey = ""; 
+        const apiKey = typeof __gemini_api_key !== 'undefined' ? __gemini_api_key : "";
         const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+        // No API key in this deployment: respond with a gentle local
+        // listening reply instead of a guaranteed failed fetch.
+        if (!apiKey) {
+            const lower = input.toLowerCase();
+            const crisisWords = ['kill myself', 'end my life', 'suicide', 'self-harm', 'self harm', 'hurt myself', "don't want to live", 'dont want to live'];
+            let reply;
+            if (crisisWords.some(w => lower.includes(w))) {
+                reply = "I'm really glad you told me. You don't have to carry this alone — please call or text 988 (US Suicide and Crisis Lifeline) any time, day or night, to talk with a trained counselor. If you might act on these feelings, please call 911. I'm here with you too.";
+            } else {
+                const replies = [
+                    "Thank you for trusting me with that. That sounds incredibly difficult. Would you like to tell me a little more about what today has been like?",
+                    "It's completely understandable to feel that way. There's no right way to grieve. What's been the hardest part lately?",
+                    "I'm here, and I'm listening. Sometimes it helps to name one small thing — a memory, a feeling, a moment from today. What's sitting heaviest right now?",
+                    "That makes sense. Grief can come in waves, and this sounds like a big one. Would a slow breath together help, or would you rather keep talking?",
+                ];
+                reply = replies[messages.length % replies.length];
+            }
+            setMessages(prev => [...prev, { id: Date.now() + 1, text: reply, sender: 'ai' }]);
+            setIsLoading(false);
+            return;
+        }
 
         try {
             const response = await fetch(apiUrl, {
@@ -310,6 +376,15 @@ const JournalView = ({ db, userId, appId }) => {
     useEffect(() => {
         if (!userId || !db) return;
         setIsLoading(true);
+        if (db === 'local') {
+            try {
+                const saved = JSON.parse(localStorage.getItem('aura-journal-entries') || '[]');
+                saved.sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
+                setEntries(saved);
+            } catch (e) { setEntries([]); }
+            setIsLoading(false);
+            return;
+        }
         const q = query(collection(db, entriesCollectionPath));
         const unsubscribe = onSnapshot(q, (querySnapshot) => {
             const entriesData = [];
@@ -331,9 +406,23 @@ const JournalView = ({ db, userId, appId }) => {
     const handleSave = async (entryToSave) => {
         if (!userId || !db) return;
 
+        if (db === 'local') {
+            const now = new Date().toISOString();
+            let updated;
+            if (entryToSave.id) {
+                updated = entries.map(e => e.id === entryToSave.id ? { ...entryToSave, timestamp: e.timestamp || now } : e);
+            } else {
+                updated = [{ ...entryToSave, id: 'local-' + Date.now(), timestamp: now }, ...entries];
+            }
+            setEntries(updated);
+            try { localStorage.setItem('aura-journal-entries', JSON.stringify(updated)); } catch (e) {}
+            setCurrentEntry(null);
+            return;
+        }
+
         const entryWithTimestamp = {
             ...entryToSave,
-            timestamp: new Date(),
+            timestamp: entryToSave.id && entryToSave.timestamp ? entryToSave.timestamp : new Date(),
         };
 
         try {
@@ -352,6 +441,13 @@ const JournalView = ({ db, userId, appId }) => {
     const handleDelete = async (id) => {
         if (!window.confirm("Are you sure you want to delete this entry? This cannot be undone.")) return;
         if (!userId || !db) return;
+        if (db === 'local') {
+            const updated = entries.filter(e => e.id !== id);
+            setEntries(updated);
+            try { localStorage.setItem('aura-journal-entries', JSON.stringify(updated)); } catch (e) {}
+            setCurrentEntry(null);
+            return;
+        }
         try {
             await deleteDoc(doc(db, entriesCollectionPath, id));
             setCurrentEntry(null); // Go back to list view after deletion
@@ -395,7 +491,7 @@ const JournalView = ({ db, userId, appId }) => {
                                 <h3 className="font-bold text-slate-800 truncate">{entry.title || "Untitled Entry"}</h3>
                                 <p className="text-sm text-slate-600 mt-1 line-clamp-2">{entry.content}</p>
                                 <p className="text-xs text-slate-400 mt-2">
-                                    {entry.timestamp?.toDate().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+                                    {(entry.timestamp?.toDate ? entry.timestamp.toDate() : new Date(entry.timestamp || Date.now())).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
                                 </p>
                             </li>
                         ))}
@@ -584,6 +680,7 @@ const ResourceHubView = ({ isPremium, setShowUpgradeModal }) => {
             if (audioPlayer) {
                 audioPlayer.pause();
             }
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
             setActiveMeditation(null);
             return;
         }
@@ -603,8 +700,25 @@ const ResourceHubView = ({ isPremium, setShowUpgradeModal }) => {
             },
             model: "gemini-2.5-flash-preview-tts"
         };
-        const apiKey = "";
+        const apiKey = typeof __gemini_api_key !== 'undefined' ? __gemini_api_key : "";
         const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+
+        // No API key: read the meditation with the browser's built-in
+        // speech synthesis instead of a guaranteed failed fetch.
+        if (!apiKey) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const utterance = new SpeechSynthesisUtterance(meditation.script);
+                utterance.rate = 0.85;
+                utterance.onend = () => setActiveMeditation(null);
+                utterance.onerror = () => setActiveMeditation(null);
+                window.speechSynthesis.speak(utterance);
+            } else {
+                setActiveMeditation(null);
+            }
+            setIsGenerating(false);
+            return;
+        }
 
         try {
             const response = await fetch(apiUrl, {
@@ -644,6 +758,9 @@ const ResourceHubView = ({ isPremium, setShowUpgradeModal }) => {
         <div className="flex-1 flex flex-col p-4 md:p-6 bg-slate-50 overflow-y-auto">
             <h2 className="text-2xl font-bold text-slate-800 mb-2">Resource Hub</h2>
             <p className="text-slate-600 mb-6">Tools and content to support you on your journey.</p>
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
+                <p className="text-sm text-slate-700"><strong>If you are in crisis:</strong> call or text <a href="tel:988" className="font-bold text-blue-700 underline">988</a> (US Suicide and Crisis Lifeline), free and confidential, 24/7. If you may act on thoughts of harming yourself, call 911.</p>
+            </div>
             
             <section>
                 <h3 className="text-lg font-semibold text-slate-700 mb-4 flex items-center"><Headphones className="mr-2 h-5 w-5 text-blue-500" /> Guided Meditations</h3>
@@ -735,6 +852,15 @@ const CommunityView = ({ db, userId, appId }) => {
     useEffect(() => {
         if (!db) return;
         setIsLoading(true);
+        if (db === 'local') {
+            try {
+                const saved = JSON.parse(localStorage.getItem('aura-remembrance-wall') || '[]');
+                saved.sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
+                setStories(saved);
+            } catch (e) { setStories([]); }
+            setIsLoading(false);
+            return;
+        }
         const q = query(collection(db, wallCollectionPath));
         const unsubscribe = onSnapshot(q, (querySnapshot) => {
             const storiesData = [];
@@ -754,6 +880,12 @@ const CommunityView = ({ db, userId, appId }) => {
 
     const handleHeartClick = async (id) => {
         if (!db) return;
+        if (db === 'local') {
+            const updated = stories.map(s => s.id === id ? { ...s, hearts: (s.hearts || 0) + 1 } : s);
+            setStories(updated);
+            try { localStorage.setItem('aura-remembrance-wall', JSON.stringify(updated)); } catch (e) {}
+            return;
+        }
         const docRef = doc(db, wallCollectionPath, id);
         try {
             await updateDoc(docRef, {
@@ -766,6 +898,13 @@ const CommunityView = ({ db, userId, appId }) => {
 
     const handleAddStory = async (content) => {
         if (!db || !content.trim()) return;
+        if (db === 'local') {
+            const updated = [{ id: 'local-' + Date.now(), content, hearts: 0, timestamp: new Date().toISOString(), authorId: userId }, ...stories];
+            setStories(updated);
+            try { localStorage.setItem('aura-remembrance-wall', JSON.stringify(updated)); } catch (e) {}
+            setShowAddModal(false);
+            return;
+        }
         try {
             await addDoc(collection(db, wallCollectionPath), {
                 content: content,
@@ -876,5 +1015,8 @@ const UpgradeModal = ({ onUpgrade, onCancel }) => {
 };
 
 
-export default App;
+createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
 
