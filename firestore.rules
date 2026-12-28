@@ -1,0 +1,104 @@
+rules_version = '2';
+
+// Aura grief app — Firestore security rules
+// Matches the paths already used by index.html:
+//   artifacts/{appId}/users/{uid}/journalEntries/{entryId}
+//   artifacts/{appId}/users/{uid}/blockedAuthors/{blockedUid}
+//   artifacts/{appId}/public/data/remembranceWall/{storyId}
+//   artifacts/{appId}/public/data/reports/{reportId}
+// Everything else is denied by default.
+// Reports are write-only for users: Brittany reviews them in the
+// Firebase console (console access bypasses these rules).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // --- Private journal: only the owner can read/write their entries ---
+    match /artifacts/{appId}/users/{userId}/journalEntries/{entryId} {
+      allow read, delete: if signedIn() && request.auth.uid == userId;
+
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['title', 'content', 'timestamp', 'id'])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 300
+        && request.resource.data.content is string
+        && request.resource.data.content.size() <= 20000;
+
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['title', 'content', 'timestamp', 'id'])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 300
+        && request.resource.data.content is string
+        && request.resource.data.content.size() <= 20000;
+    }
+
+    // --- Remembrance wall: shared, signed-in (incl. anonymous) users ---
+    match /artifacts/{appId}/public/data/remembranceWall/{storyId} {
+      // Anyone signed in can read the wall.
+      allow read: if signedIn();
+
+      // Create only your own post, starting at 0 hearts, sane size.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['content', 'hearts', 'timestamp', 'authorId'])
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.hearts == 0
+        && request.resource.data.content is string
+        && request.resource.data.content.size() > 0
+        && request.resource.data.content.size() <= 5000;
+
+      // Update: either (a) heart button — only the hearts counter,
+      // increasing by exactly 1; or (b) author editing own content.
+      allow update: if signedIn() && (
+        (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hearts'])
+          && request.resource.data.hearts == resource.data.hearts + 1
+        )
+        ||
+        (
+          resource.data.authorId == request.auth.uid
+          && request.resource.data.authorId == resource.data.authorId
+          && request.resource.data.hearts == resource.data.hearts
+          && request.resource.data.content is string
+          && request.resource.data.content.size() <= 5000
+        )
+      );
+
+      // Delete only your own post.
+      allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
+    }
+
+    // --- Block list: private to each user ---
+    match /artifacts/{appId}/users/{userId}/blockedAuthors/{blockedUid} {
+      allow read, delete: if signedIn() && request.auth.uid == userId;
+      allow create, update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['blockedUid', 'timestamp'])
+        && request.resource.data.blockedUid == blockedUid;
+    }
+
+    // --- Moderation reports: create your own, read none ---
+    // Brittany reviews/deletes these in the Firebase console.
+    match /artifacts/{appId}/public/data/reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(
+             ['postId', 'postAuthorId', 'reporterId', 'reason', 'timestamp'])
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.postId is string
+        && request.resource.data.postId.size() <= 200
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() <= 500;
+      allow read, update, delete: if false;
+    }
+
+    // --- Default deny everything else ---
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

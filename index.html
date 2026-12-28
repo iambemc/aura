@@ -26,8 +26,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
 import { initializeApp } from 'firebase/app';
-import { getAuth, signInAnonymously, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
-import { getFirestore, collection, addDoc, query, onSnapshot, doc, setDoc, getDoc, deleteDoc, updateDoc, increment } from 'firebase/firestore';
+import { getAuth, signInAnonymously, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, deleteUser } from 'firebase/auth';
+import { getFirestore, collection, addDoc, query, onSnapshot, doc, setDoc, getDoc, getDocs, deleteDoc, updateDoc, increment, where } from 'firebase/firestore';
 import { ArrowLeft, Book, MessageSquare, Wind, Send, Trash2, Plus, Menu, X, Heart, Sparkles, Lock, ShieldCheck, Headphones, FileText, MapPin } from 'lucide-react';
 
 // ============================================================
@@ -92,7 +92,8 @@ const LoginScreen = ({ firebaseMode, authUser, onGuest, onEmail, busy, error }) 
                 <button onClick={onGuest} disabled={busy} className="w-full bg-white border border-slate-300 text-slate-700 font-semibold py-3 rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-50">
                     Continue as guest
                 </button>
-                <div className="mt-6 p-3 rounded-lg bg-blue-50 text-center">
+                <p className="mt-6 text-center text-xs text-slate-400">Aura's companion is an AI, not a person and not a therapist. It offers gentle listening and resources, not medical care.</p>
+                <div className="mt-3 p-3 rounded-lg bg-blue-50 text-center">
                     <p className="text-sm text-slate-700"><strong>In crisis?</strong> Call or text <a href="tel:988" className="font-bold text-blue-700 underline">988</a> — free, confidential, 24/7. If you may act on thoughts of harming yourself, call 911.</p>
                 </div>
             </div>
@@ -194,6 +195,36 @@ const App = () => {
         if (auth) { try { await signOut(auth); } catch (error) { console.error('Sign out failed:', error); } }
     };
 
+    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+    const [deleteBusy, setDeleteBusy] = useState(false);
+    const [deleteError, setDeleteError] = useState('');
+
+    const handleDeleteAccount = async () => {
+        setDeleteBusy(true); setDeleteError('');
+        try {
+            if (db && db !== 'local' && userId) {
+                const deleteAll = async (path) => {
+                    const snap = await getDocs(collection(db, path));
+                    await Promise.all(snap.docs.map(d => deleteDoc(d.ref)));
+                };
+                await deleteAll(`artifacts/${appId}/users/${userId}/journalEntries`);
+                await deleteAll(`artifacts/${appId}/users/${userId}/blockedAuthors`);
+                const wallSnap = await getDocs(query(collection(db, `artifacts/${appId}/public/data/remembranceWall`), where('authorId', '==', userId)));
+                await Promise.all(wallSnap.docs.map(d => deleteDoc(d.ref)));
+                if (auth && auth.currentUser) await deleteUser(auth.currentUser);
+            }
+            ['aura-journal-entries','aura-remembrance-wall','aura-blocked-authors','aura-reports','aura-entered'].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+            setShowDeleteConfirm(false);
+            setEntered(false); setIsMenuOpen(false); setView('chat');
+        } catch (error) {
+            console.error('Delete account failed:', error);
+            setDeleteError((error && error.code === 'auth/requires-recent-login')
+                ? 'For your safety, please sign out, sign back in, and then delete your account.'
+                : 'Deletion could not be completed. Please try again, or email brittany@scanistaqr.com.');
+        }
+        setDeleteBusy(false);
+    };
+
     const handlePremiumUnlock = () => {
         setIsPremium(true);
         setShowUpgradeModal(false);
@@ -231,6 +262,19 @@ const App = () => {
     return (
         <div className="flex h-[100dvh] w-full bg-slate-50 font-sans">
             {showUpgradeModal && <UpgradeModal onUpgrade={handlePremiumUnlock} onCancel={() => setShowUpgradeModal(false)} />}
+            {showDeleteConfirm && (
+                <div className="fixed inset-0 bg-black/40 z-30 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-6">
+                        <h3 className="text-xl font-bold text-slate-800 mb-2">Delete my account?</h3>
+                        <p className="text-sm text-slate-600 mb-4">This permanently deletes your journal entries, your remembrance wall posts, and your account. This cannot be undone.</p>
+                        {deleteError && <p className="text-sm text-red-700 bg-red-50 rounded-lg p-3 mb-4">{deleteError}</p>}
+                        <div className="flex justify-end space-x-3">
+                            <button onClick={() => setShowDeleteConfirm(false)} disabled={deleteBusy} className="px-4 py-2 rounded-lg text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors">Keep my account</button>
+                            <button onClick={handleDeleteAccount} disabled={deleteBusy} className="px-4 py-2 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-700 transition-colors disabled:opacity-50">{deleteBusy ? 'Deleting…' : 'Delete permanently'}</button>
+                        </div>
+                    </div>
+                </div>
+            )}
             {/* --- Sidebar Navigation (Desktop) --- */}
             <nav className="hidden md:flex flex-col w-64 bg-white border-r border-slate-200 p-4">
                 <div className="flex items-center mb-8">
@@ -258,6 +302,7 @@ const App = () => {
                 </ul>
                 <div className="mt-auto">
                     <button onClick={handleSignOut} className="w-full mb-3 p-3 rounded-lg text-left text-slate-600 hover:bg-slate-100 font-medium">Sign out</button>
+                    <button onClick={() => setShowDeleteConfirm(true)} className="w-full mb-3 p-3 rounded-lg text-left text-red-600 hover:bg-red-50 font-medium">Delete my account</button>
                     {!isPremium && (
                         <div className="p-3 bg-gradient-to-br from-blue-100 to-indigo-100 rounded-lg text-center">
                             <Sparkles className="mx-auto h-6 w-6 text-blue-500 mb-2"/>
@@ -300,6 +345,7 @@ const App = () => {
                             ))}
                         </ul>
                          <button onClick={handleSignOut} className="w-full mt-2 flex items-center p-3 rounded-lg text-left text-slate-600 hover:bg-slate-100 font-medium">Sign out</button>
+                         <button onClick={() => { setShowDeleteConfirm(true); setIsMenuOpen(false); }} className="w-full mt-2 flex items-center p-3 rounded-lg text-left text-red-600 hover:bg-red-50 font-medium">Delete my account</button>
                          {!isPremium && (
                             <div className="mt-4 p-3 bg-blue-50 rounded-lg text-center">
                                 <p className="text-sm font-semibold text-slate-800">Unlock Aura Plus</p>
@@ -329,7 +375,7 @@ const ChatView = () => {
     const [messages, setMessages] = useState([
         { 
             id: 'initial', 
-            text: "Hello. I'm Aura, a gentle space for your thoughts. Whatever you're feeling, it's okay to feel it here. How are you doing today?", 
+            text: "Hello. I'm Aura, an AI companion — not a person and not a therapist, but a gentle space for your thoughts. Whatever you're feeling, it's okay to feel it here. How are you doing today?", 
             sender: 'ai' 
         }
     ]);
@@ -403,6 +449,10 @@ const ChatView = () => {
 
     return (
         <div className="flex-1 flex flex-col bg-slate-50 p-4 md:p-6">
+             <div className="mb-4 pb-3 border-b border-slate-200">
+                <h2 className="text-lg font-bold text-slate-800">Aura companion</h2>
+                <p className="text-xs text-slate-500">An AI, not a person and not a therapist. In crisis, call or text 988.</p>
+             </div>
              <div className="flex-1 overflow-y-auto pr-2 space-y-4">
                 {messages.map((msg, index) => (
                     <div key={msg.id || index} className={`flex items-end gap-3 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
@@ -663,34 +713,50 @@ const resourceData = {
 const localResourcesData = [
     {
         id: 1,
-        name: "Norwalk Grief Counseling Center",
-        type: "Counseling Center",
-        description: "Specializing in individual and group therapy for all types of loss. Certified counselors available.",
-        contact: "562-555-0123",
+        name: "988 Suicide and Crisis Lifeline",
+        type: "Crisis support — 24/7",
+        description: "Free, confidential support from trained crisis counselors for emotional distress, grief, or thoughts of suicide. Call or text 988, or chat at 988lifeline.org.",
+        contact: "Call or text 988",
         isPremium: false,
     },
     {
         id: 2,
-        name: "Hope & Healing Support Group",
-        type: "Support Group",
-        description: "Weekly peer-led support group meetings for adults grieving the loss of a loved one. A safe and welcoming space.",
-        contact: "Find us on community.org",
+        name: "Crisis Text Line",
+        type: "Crisis support by text — 24/7",
+        description: "Free, confidential text support with a live, trained volunteer Crisis Counselor, in English and Spanish.",
+        contact: "Text HOME to 741741",
         isPremium: false,
     },
     {
         id: 3,
-        name: "Dr. Alana Graves, PhD",
-        type: "Therapist",
-        description: "Licensed psychologist with over 15 years of experience in grief, trauma, and life transitions. Offers personalized therapy plans.",
-        contact: "562-555-0188",
-        isPremium: true,
+        name: "LA County Department of Mental Health Help Line",
+        type: "Local help line — 24/7",
+        description: "Los Angeles County's 24/7 entry point for mental health and substance-use services, crisis support, appointments, and referrals, in many languages.",
+        contact: "1-800-854-7771",
+        isPremium: false,
     },
-     {
+    {
         id: 4,
-        name: "The Pet Loss Support Circle",
-        type: "Support Group",
-        description: "A dedicated group for those mourning the loss of a beloved animal companion. Share stories and find understanding.",
-        contact: "petloss.org/norwalk",
+        name: "SAMHSA National Helpline",
+        type: "Treatment referral — 24/7",
+        description: "Free, confidential treatment referral and information service (English and Spanish) for mental and substance-use disorders. Referrals, not counseling.",
+        contact: "1-800-662-4357",
+        isPremium: false,
+    },
+    {
+        id: 5,
+        name: "GriefShare",
+        type: "Grief support groups",
+        description: "Weekly grief support groups, in person and online, for adults grieving the death of someone close. Faith-based (Christian) program; find a group near you on their site.",
+        contact: "griefshare.org",
+        isPremium: false,
+    },
+    {
+        id: 6,
+        name: "Dougy Center",
+        type: "Grief support for children & families",
+        description: "The National Grief Center for Children & Families: free peer support groups and resources for children, teens, young adults, and caregivers before and after a death.",
+        contact: "dougy.org · 503-775-5683",
         isPremium: false,
     },
 ];
@@ -900,7 +966,7 @@ const ResourceHubView = ({ isPremium, setShowUpgradeModal }) => {
             </section>
 
             <section className="mt-8">
-                <h3 className="text-lg font-semibold text-slate-700 mb-4 flex items-center"><MapPin className="mr-2 h-5 w-5 text-blue-500" /> Local Support (Norwalk, CA area)</h3>
+                <h3 className="text-lg font-semibold text-slate-700 mb-4 flex items-center"><MapPin className="mr-2 h-5 w-5 text-blue-500" /> Support & Resources</h3>
                 <div className="space-y-4">
                     {localResourcesData.map(resource => (
                         <div key={resource.id} className="relative bg-white p-4 rounded-lg shadow-sm">
@@ -926,12 +992,29 @@ const ResourceHubView = ({ isPremium, setShowUpgradeModal }) => {
 };
 
 // --- [NEW] Community View (Remembrance Wall) ---
+const BLOCKED_WORDS = ['fuck','shit','bitch','asshole','bastard','whore','slut','nigger','nigga','faggot','retard','cunt','kill yourself','kys'];
+const containsBlockedWords = (text) => {
+    const lower = ' ' + text.toLowerCase().replace(/[^a-z\s]/g, ' ') + ' ';
+    return BLOCKED_WORDS.some(w => lower.includes(w.includes(' ') ? w : ' ' + w + ' '));
+};
+
 const CommunityView = ({ db, userId, appId }) => {
     const [stories, setStories] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [showAddModal, setShowAddModal] = useState(false);
+    const [blockedAuthors, setBlockedAuthors] = useState(() => { try { return JSON.parse(localStorage.getItem('aura-blocked-authors') || '[]'); } catch (e) { return []; } });
+    const [reportedIds, setReportedIds] = useState([]);
+    const [moderationNote, setModerationNote] = useState('');
     
     const wallCollectionPath = useMemo(() => `artifacts/${appId}/public/data/remembranceWall`, [appId]);
+
+    useEffect(() => {
+        if (!db || db === 'local' || !userId) return;
+        const unsub = onSnapshot(collection(db, `artifacts/${appId}/users/${userId}/blockedAuthors`), (snap) => {
+            setBlockedAuthors(snap.docs.map(d => d.id));
+        }, () => {});
+        return () => unsub();
+    }, [db, userId, appId]);
 
     useEffect(() => {
         if (!db) return;
@@ -980,8 +1063,45 @@ const CommunityView = ({ db, userId, appId }) => {
         }
     };
 
+    const handleReport = async (story) => {
+        if (reportedIds.includes(story.id)) return;
+        setReportedIds(prev => [...prev, story.id]);
+        try {
+            if (db === 'local') {
+                const saved = JSON.parse(localStorage.getItem('aura-reports') || '[]');
+                saved.push({ postId: story.id, postAuthorId: story.authorId || '', reporterId: userId, reason: 'Reported from wall', timestamp: new Date().toISOString() });
+                localStorage.setItem('aura-reports', JSON.stringify(saved));
+            } else if (db) {
+                await addDoc(collection(db, `artifacts/${appId}/public/data/reports`), {
+                    postId: story.id, postAuthorId: story.authorId || '', reporterId: userId,
+                    reason: 'Reported from wall', timestamp: new Date()
+                });
+            }
+            setModerationNote('Thank you — this post has been reported for review.');
+        } catch (error) { console.error('Report failed:', error); }
+    };
+
+    const handleBlockAuthor = async (story) => {
+        if (!story.authorId || story.authorId === userId) return;
+        const updated = [...new Set([...blockedAuthors, story.authorId])];
+        setBlockedAuthors(updated);
+        try { localStorage.setItem('aura-blocked-authors', JSON.stringify(updated)); } catch (e) {}
+        if (db && db !== 'local') {
+            try { await setDoc(doc(db, `artifacts/${appId}/users/${userId}/blockedAuthors`, story.authorId), { blockedUid: story.authorId, timestamp: new Date() }); }
+            catch (error) { console.error('Block failed:', error); }
+        }
+        setModerationNote('That author is blocked. Their posts are now hidden for you.');
+    };
+
+    const visibleStories = stories.filter(story => !blockedAuthors.includes(story.authorId));
+
     const handleAddStory = async (content) => {
         if (!db || !content.trim()) return;
+        if (containsBlockedWords(content)) {
+            setModerationNote('This space is for kind words. Please rephrase without profanity or slurs and try again.');
+            setShowAddModal(false);
+            return;
+        }
         if (db === 'local') {
             const updated = [{ id: 'local-' + Date.now(), content, hearts: 0, timestamp: new Date().toISOString(), authorId: userId }, ...stories];
             setStories(updated);
@@ -1014,19 +1134,26 @@ const CommunityView = ({ db, userId, appId }) => {
                     Share a Memory
                 </button>
             </div>
-            <p className="text-slate-600 mb-6">A shared space for anonymous memories and support.</p>
+            <p className="text-slate-600 mb-6">A shared space for anonymous memories and support. Please be kind — posts can be reported, and authors can be blocked.</p>
+            {moderationNote && <p className="text-sm text-blue-700 bg-blue-50 rounded-lg p-3 mb-4">{moderationNote}</p>}
             <div className="flex-1 overflow-y-auto space-y-4 pr-2">
-                {stories.length === 0 ? (
+                {visibleStories.length === 0 ? (
                      <div className="text-center text-slate-500 mt-10">
                         <Heart className="mx-auto h-12 w-12 text-slate-400 mb-4" />
                         <p>Be the first to share a memory.</p>
                         <p>Your story could bring comfort to someone else.</p>
                     </div>
                 ) : (
-                    stories.map(story => (
+                    visibleStories.map(story => (
                         <div key={story.id} className="bg-white p-4 rounded-lg shadow-sm">
                             <p className="text-slate-700 text-sm whitespace-pre-wrap">{story.content}</p>
-                            <div className="flex items-center justify-end mt-3">
+                            <div className="flex items-center justify-between mt-3">
+                                <div className="flex space-x-3">
+                                    <button onClick={() => handleReport(story)} disabled={reportedIds.includes(story.id)} className="text-xs text-slate-400 hover:text-slate-600 disabled:opacity-50">{reportedIds.includes(story.id) ? 'Reported' : 'Report'}</button>
+                                    {story.authorId && story.authorId !== userId && (
+                                        <button onClick={() => handleBlockAuthor(story)} className="text-xs text-slate-400 hover:text-slate-600">Block author</button>
+                                    )}
+                                </div>
                                 <button onClick={() => handleHeartClick(story.id)} className="flex items-center text-slate-500 hover:text-red-500 transition-colors">
                                     <Heart className="h-5 w-5"/>
                                     <span className="ml-1 text-sm font-medium">{story.hearts || 0}</span>
