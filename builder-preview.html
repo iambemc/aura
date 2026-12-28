@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aura Builder — Offline Demo</title>
+<meta name="description" content="Aura Builder offline interface demo with mock data. Invitation only. No network, no deployment.">
+<style>
+  :root{
+    --navy:#0b1f3a; --navy-2:#122c52; --navy-3:#1b3a66;
+    --yellow:#FFD60A; --yellow-soft:#fff3b0;
+    --sky:#dceeff; --sky-2:#eef6ff; --cloud:#ffffff;
+    --ink:#10233f; --muted:#5a6b82; --line:#d7e3f2;
+    --ok:#137547; --warn:#9a6700; --danger:#b42318;
+    --radius:16px; --shadow:0 10px 30px rgba(11,31,58,.12);
+    --focus:0 0 0 3px rgba(255,214,10,.85), 0 0 0 5px var(--navy);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; color:var(--ink);
+    font-family:ui-sans-system,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:
+      radial-gradient(900px 420px at 85% -80px, rgba(255,214,10,.35), transparent 60%),
+      radial-gradient(700px 380px at -10% 0%, rgba(140,197,255,.55), transparent 60%),
+      linear-gradient(180deg,#bfe0ff 0%, var(--sky-2) 340px, #f6f9fd 100%);
+    min-height:100vh;
+  }
+  .skip{position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden}
+  .skip:focus{left:16px;top:16px;width:auto;height:auto;padding:10px 14px;background:var(--navy);color:#fff;border-radius:10px;z-index:99}
+  a{color:var(--navy-3)}
+  button,input,select,textarea{font:inherit}
+  button{cursor:pointer}
+  :focus-visible{outline:none;box-shadow:var(--focus);border-radius:8px}
+
+  /* ---------- Header ---------- */
+  header.top{
+    background:linear-gradient(120deg,var(--navy) 0%,var(--navy-2) 62%,var(--navy-3) 100%);
+    color:#fff; padding:22px 0 0; position:relative; overflow:hidden;
+  }
+  header.top::after{
+    content:""; position:absolute; left:-4%; right:-4%; bottom:-46px; height:78px;
+    background:
+      radial-gradient(120px 46px at 12% 60%, #fff 60%, transparent 61%),
+      radial-gradient(170px 58px at 34% 45%, #fff 60%, transparent 61%),
+      radial-gradient(150px 52px at 58% 58%, #fff 60%, transparent 61%),
+      radial-gradient(190px 62px at 82% 42%, #fff 60%, transparent 61%),
+      radial-gradient(130px 48px at 97% 60%, #fff 60%, transparent 61%);
+    opacity:.96; pointer-events:none;
+  }
+  .wrap{max-width:1400px;margin:0 auto;padding:0 20px}
+  .top-row{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;justify-content:space-between;padding-bottom:64px;position:relative;z-index:1}
+  .brand{display:flex;gap:14px;align-items:center;min-width:260px}
+  .mark{
+    width:52px;height:52px;border-radius:15px;background:var(--yellow);color:var(--navy);
+    display:grid;place-items:center;font-weight:900;font-size:26px;letter-spacing:-1px;
+    box-shadow:0 8px 20px rgba(0,0,0,.25); flex:0 0 auto;
+  }
+  .brand h1{margin:0;font-size:30px;letter-spacing:-.5px;line-height:1.05}
+  .brand h1 span{color:var(--yellow)}
+  .brand p{margin:4px 0 0;color:#cfe2fa;font-size:14px}
+  .badges{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .badge{
+    font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;
+    padding:5px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.35);color:#eaf3ff;
+  }
+  .badge.hot{background:var(--yellow);color:var(--navy);border-color:var(--yellow)}
+  .head-controls{display:flex;flex-direction:column;gap:12px;align-items:flex-end}
+  .mode-box{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.22);border-radius:14px;padding:10px 12px}
+  .mode-box .lbl{font-size:11px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:#cfe2fa;margin-bottom:7px}
+  .segmented{display:inline-flex;background:rgba(0,0,0,.28);border-radius:999px;padding:3px}
+  .segmented button{
+    border:0;background:transparent;color:#dbeaff;padding:8px 18px;border-radius:999px;font-weight:800;
+  }
+  .segmented button[aria-pressed="true"]{background:var(--yellow);color:var(--navy)}
+  .mode-hint{font-size:12.5px;color:#cfe2fa;max-width:340px;text-align:right;margin:0}
+
+  /* ---------- Notice + dashboard ---------- */
+  .notice{
+    margin-top:18px;background:#fff8d6;border:1.5px solid var(--yellow);border-left:8px solid var(--yellow);
+    border-radius:var(--radius);padding:14px 18px;display:flex;gap:12px;align-items:flex-start;box-shadow:var(--shadow);
+  }
+  .notice strong{color:var(--navy)}
+  .notice p{margin:2px 0 0;color:#4a3f00;font-size:14px;line-height:1.5}
+  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin:16px 0}
+  .stat{background:var(--cloud);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+  .stat .k{font-size:11px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+  .stat .v{font-size:24px;font-weight:900;color:var(--navy);margin-top:4px;line-height:1.15;word-break:break-word}
+  .stat .s{font-size:12.5px;color:var(--muted);margin-top:3px}
+  .stat.accent{background:var(--navy);border-color:var(--navy)}
+  .stat.accent .k{color:#a9c6ec}.stat.accent .v{color:var(--yellow)}.stat.accent .s{color:#cfe2fa}
+
+  /* ---------- Layout / panels ---------- */
+  .grid{display:grid;grid-template-columns:320px minmax(0,1fr) 360px;gap:16px;align-items:start;padding-bottom:36px}
+  .col{display:flex;flex-direction:column;gap:16px;min-width:0}
+  section.panel{
+    background:var(--cloud);border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:var(--shadow);padding:18px;
+  }
+  .panel h2{margin:0 0 4px;font-size:17px;color:var(--navy);letter-spacing:-.2px}
+  .panel .sub{margin:0 0 14px;font-size:13px;color:var(--muted);line-height:1.5}
+  .panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .pill{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:4px 9px;border-radius:999px;background:var(--sky);color:var(--navy-2);white-space:nowrap}
+  .pill.yellow{background:var(--yellow-soft);color:#6b5600}
+  .pill.red{background:#fde8e5;color:var(--danger)}
+  .pill.green{background:#e2f4ea;color:var(--ok)}
+
+  label{font-size:13px;font-weight:700;color:var(--navy);display:block;margin:12px 0 5px}
+  input[type="text"],select,textarea{
+    width:100%;border:1.5px solid var(--line);border-radius:11px;padding:10px 12px;background:#fbfdff;color:var(--ink);
+  }
+  textarea{resize:vertical;min-height:64px}
+  .btn{
+    border:1.5px solid var(--navy);background:var(--navy);color:#fff;font-weight:800;
+    padding:10px 16px;border-radius:11px;display:inline-flex;align-items:center;gap:8px;justify-content:center;
+  }
+  .btn:hover{background:var(--navy-3)}
+  .btn.yellow{background:var(--yellow);border-color:var(--yellow);color:var(--navy)}
+  .btn.yellow:hover{background:#ffe14d}
+  .btn.ghost{background:#fff;color:var(--navy)}
+  .btn.ghost:hover{background:var(--sky-2)}
+  .btn.danger{background:#fff;border-color:#f0b8b2;color:var(--danger)}
+  .btn.danger:hover{background:#fdf1f0}
+  .btn.small{padding:7px 11px;font-size:13px;border-radius:9px}
+  .btn.block{width:100%;margin-top:14px}
+  .btn[disabled]{opacity:.55;cursor:not-allowed}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  .row > *{flex:1}
+  .hint{font-size:12px;color:var(--muted);line-height:1.5}
+
+  /* Projects */
+  .project{
+    border:1.5px solid var(--line);border-radius:13px;padding:13px 14px;margin-bottom:10px;background:#fbfdff;text-align:left;width:100%;
+  }
+  .project[aria-current="true"]{border-color:var(--navy);background:var(--sky-2);box-shadow:inset 4px 0 0 var(--yellow)}
+  .project .name{font-weight:900;color:var(--navy);font-size:15px}
+  .project .meta{font-size:12.5px;color:var(--muted);margin-top:3px;line-height:1.45}
+  .project .tags{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}
+  .tag{font-size:11px;font-weight:700;background:var(--sky);color:var(--navy-2);border-radius:999px;padding:3px 8px}
+  .tag.arch{background:#eceff3;color:var(--muted)}
+  .empty{border:1.5px dashed var(--line);border-radius:13px;padding:18px;text-align:center;color:var(--muted);font-size:14px}
+
+  /* Conversation */
+  .chat-log{
+    display:flex;flex-direction:column;gap:12px;max-height:560px;overflow:auto;
+    padding:6px 2px 10px;scrollbar-width:thin;
+  }
+  .msg{max-width:88%;padding:12px 15px;border-radius:16px;line-height:1.55;font-size:14.5px;white-space:pre-wrap;word-break:break-word}
+  .msg .who{font-size:11px;font-weight:900;letter-spacing:.07em;text-transform:uppercase;margin-bottom:5px}
+  .msg.user{align-self:flex-end;background:var(--navy);color:#fff;border-bottom-right-radius:5px}
+  .msg.user .who{color:var(--yellow)}
+  .msg.agent{align-self:flex-start;background:var(--sky-2);border:1px solid var(--line);border-bottom-left-radius:5px}
+  .msg.agent .who{color:var(--navy-3)}
+  .msg.system{align-self:center;background:#fff8d6;border:1px solid var(--yellow);font-size:13px;text-align:center;max-width:96%}
+  .msg.system .who{color:#6b5600}
+  .quick{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+  .chip{border:1.5px solid var(--line);background:#fff;color:var(--navy);border-radius:999px;padding:7px 13px;font-size:13px;font-weight:700}
+  .chip:hover{border-color:var(--navy);background:var(--sky-2)}
+  .composer{display:flex;gap:10px;align-items:flex-end}
+  .composer .grow{flex:1}
+  .composer textarea{min-height:52px}
+  .typing{font-size:13px;color:var(--muted);min-height:20px;margin-top:8px}
+
+  /* Agents */
+  .orch{
+    background:linear-gradient(120deg,var(--navy),var(--navy-3));color:#fff;border-radius:14px;padding:15px;margin-bottom:12px;
+  }
+  .orch .name{font-weight:900;font-size:16px}
+  .orch .name span{color:var(--yellow)}
+  .orch p{margin:5px 0 0;font-size:13px;color:#cfe2fa;line-height:1.5}
+  .route{
+    margin-top:11px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);
+    border-radius:10px;padding:9px 11px;font-size:13px;line-height:1.55;
+  }
+  .route b{color:var(--yellow)}
+  .agents{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .agent{
+    border:1.5px solid var(--line);border-radius:13px;padding:12px;background:#fbfdff;text-align:left;width:100%;
+  }
+  .agent[aria-pressed="true"]{border-color:var(--navy);background:var(--sky-2);box-shadow:inset 0 -4px 0 var(--yellow)}
+  .agent .icon{
+    width:34px;height:34px;border-radius:10px;background:var(--sky);color:var(--navy);
+    display:grid;place-items:center;font-weight:900;font-size:13px;margin-bottom:8px;
+  }
+  .agent[aria-pressed="true"] .icon{background:var(--yellow)}
+  .agent .name{font-weight:900;color:var(--navy);font-size:14px}
+  .agent .role{font-size:12px;color:var(--muted);line-height:1.45;margin-top:3px}
+  .agent .state{margin-top:8px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+  .state.idle{color:var(--muted)} .state.active{color:var(--ok)} .state.waiting{color:var(--warn)}
+
+  /* Files */
+  .tree{font-size:13.5px}
+  .folder{font-weight:900;color:var(--navy);margin:12px 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+  .file{
+    display:flex;align-items:center;gap:9px;padding:8px 10px;border:1px solid var(--line);
+    border-radius:10px;margin-bottom:6px;background:#fbfdff;
+  }
+  .file code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;flex:1;word-break:break-all}
+  .file label{margin:0;font-size:12px;font-weight:700;display:flex;gap:5px;align-items:center;color:var(--muted)}
+  .ctx-bar{height:9px;background:var(--sky);border-radius:99px;overflow:hidden;margin-top:7px}
+  .ctx-fill{height:100%;background:linear-gradient(90deg,var(--navy-3),var(--yellow));width:0%;transition:width .3s}
+
+  /* Approvals + audit */
+  .op{
+    display:flex;gap:11px;align-items:flex-start;border:1.5px solid var(--line);border-radius:13px;
+    padding:12px;margin-bottom:10px;background:#fffdf0;
+  }
+  .op .grow{flex:1;min-width:0}
+  .op .name{font-weight:900;color:var(--navy);font-size:14px}
+  .op .desc{font-size:12.5px;color:var(--muted);line-height:1.45;margin-top:2px}
+  .pending-item{
+    border:1.5px solid var(--yellow);background:#fff8d6;border-radius:13px;padding:12px;margin-bottom:10px;
+  }
+  .pending-item .name{font-weight:900;color:var(--navy)}
+  .pending-item .meta{font-size:12.5px;color:#6b5600;margin:3px 0 10px;line-height:1.5}
+  .audit{list-style:none;margin:0;padding:0;max-height:320px;overflow:auto;scrollbar-width:thin}
+  .audit li{padding:9px 0;border-bottom:1px solid var(--line);font-size:13px;line-height:1.5}
+  .audit li:last-child{border-bottom:0}
+  .audit time{color:var(--muted);font-size:12px;display:block}
+  .audit .kind{font-weight:900;color:var(--navy)}
+
+  footer{padding:0 0 34px;color:var(--muted);font-size:13px;line-height:1.6}
+  footer .box{background:rgba(255,255,255,.75);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px}
+
+  /* Modal */
+  .backdrop{
+    position:fixed;inset:0;background:rgba(7,20,40,.62);display:none;
+    align-items:center;justify-content:center;padding:18px;z-index:50;
+  }
+  .backdrop.open{display:flex}
+  .modal{
+    background:#fff;border-radius:20px;max-width:560px;width:100%;padding:26px;
+    box-shadow:0 30px 70px rgba(0,0,0,.35);border-top:8px solid var(--yellow);max-height:92vh;overflow:auto;
+  }
+  .modal h2{margin:0 0 6px;color:var(--navy);font-size:21px}
+  .modal .warnbox{background:#fdf1f0;border:1px solid #f0b8b2;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.55;margin:14px 0}
+  .modal dl{display:grid;grid-template-columns:130px 1fr;gap:7px 14px;font-size:14px;margin:14px 0}
+  .modal dt{font-weight:800;color:var(--muted)} .modal dd{margin:0;word-break:break-word}
+  .confirm-check{display:flex;gap:10px;align-items:flex-start;background:var(--sky-2);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:14px;line-height:1.5}
+  .confirm-check input{margin-top:3px;width:18px;height:18px;flex:0 0 auto}
+  .confirm-check label{margin:0;font-weight:600}
+  .modal-actions{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+  .modal-actions .btn{flex:1;min-width:140px;padding:13px}
+  .toast{
+    position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);
+    background:var(--navy);color:#fff;padding:12px 18px;border-radius:999px;font-weight:700;font-size:14px;
+    opacity:0;pointer-events:none;transition:.25s;z-index:60;max-width:92vw;text-align:center;box-shadow:var(--shadow);
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+  @media (max-width:1180px){
+    .grid{grid-template-columns:300px minmax(0,1fr)}
+    .col.right{grid-column:1 / -1;display:grid;grid-template-columns:1fr 1fr;align-items:start}
+    .stats{grid-template-columns:repeat(3,1fr)}
+  }
+  @media (max-width:820px){
+    .grid{grid-template-columns:1fr}
+    .col.right{grid-template-columns:1fr}
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .head-controls{align-items:flex-start}
+    .mode-hint{text-align:left}
+    .msg{max-width:96%}
+    .composer{flex-direction:column;align-items:stretch}
+    .modal dl{grid-template-columns:1fr}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{transition:none !important;scroll-behavior:auto !important}
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to Builder workspace</a>
+
+<header class="top">
+  <div class="wrap top-row">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">A&gt;</div>
+      <div>
+        <h1>Aura <span>Builder</span></h1>
+        <p>Developer workspace &middot; independent Builder experience</p>
+        <div class="badges" aria-label="Demo status">
+          <span class="badge hot">Offline demo</span>
+          <span class="badge">Mock data only</span>
+          <span class="badge">Invitation only</span>
+          <span class="badge">No network</span>
+        </div>
+      </div>
+    </div>
+    <div class="head-controls">
+      <div class="mode-box">
+        <div class="lbl" id="mode-label">Guidance mode</div>
+        <div class="segmented" role="group" aria-labelledby="mode-label">
+          <button type="button" id="mode-learn" aria-pressed="true">Learn</button>
+          <button type="button" id="mode-pro" aria-pressed="false">Pro</button>
+        </div>
+      </div>
+      <p class="mode-hint" id="mode-hint">Learn mode: plain language, step by step, one idea at a time.</p>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+  <div class="notice" role="note" aria-label="Offline demo notice">
+    <span aria-hidden="true" style="font-size:20px">&#9888;&#65039;</span>
+    <div>
+      <strong>Offline demo &mdash; invitation only.</strong>
+      <p>This is a standalone interface preview with mock data stored only in your browser
+      (localStorage). Nothing here connects to a server, writes to a repository, deploys
+      anything, or changes any live system. Agent replies are simulated locally. Sensitive
+      operations always stop for your explicit approval &mdash; and even after approval,
+      in this demo they are only recorded in the on-screen audit list.</p>
+    </div>
+  </div>
+
+  <!-- Dashboard -->
+  <div class="stats" aria-label="Dashboard summary">
+    <div class="stat accent">
+      <div class="k">Current project</div>
+      <div class="v" id="stat-project" style="font-size:18px">—</div>
+      <div class="s" id="stat-project-sub">Select or create a project</div>
+    </div>
+    <div class="stat">
+      <div class="k">Projects</div>
+      <div class="v" id="stat-projects">0</div>
+      <div class="s">Stored in this browser only</div>
+    </div>
+    <div class="stat">
+      <div class="k">Mode</div>
+      <div class="v" id="stat-mode">Learn</div>
+      <div class="s" id="stat-mode-sub">Guided explanations</div>
+    </div>
+    <div class="stat">
+      <div class="k">Active agent</div>
+      <div class="v" id="stat-agent" style="font-size:19px">Orchestrator</div>
+      <div class="s" id="stat-agent-sub">Routing requests</div>
+    </div>
+    <div class="stat">
+      <div class="k">Pending approvals</div>
+      <div class="v" id="stat-approvals">0</div>
+      <div class="s">Sensitive ops waiting on you</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- LEFT: projects -->
+    <div class="col">
+      <section class="panel" aria-labelledby="projects-h">
+        <div class="panel-head">
+          <div>
+            <h2 id="projects-h">Projects</h2>
+            <p class="sub">Demo projects seeded locally. Create and manage your own &mdash; they persist in this browser only.</p>
+          </div>
+          <span class="pill">Local</span>
+        </div>
+        <div id="project-list" role="list" aria-label="Your projects"></div>
+        <div class="row" style="margin-top:6px">
+          <button type="button" class="btn ghost small" id="rename-btn">Rename current</button>
+          <button type="button" class="btn ghost small" id="archive-btn">Archive current</button>
+          <button type="button" class="btn danger small" id="delete-project-btn">Delete current&hellip;</button>
+        </div>
+        <p class="hint" style="margin-top:10px">Deleting a project is a sensitive operation: it requires explicit approval in a confirmation dialog and is written to the audit list.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="create-h">
+        <h2 id="create-h">Create project</h2>
+        <p class="sub" id="create-guidance">Name what you want to build. You can refine the details with the Architect agent next.</p>
+        <form id="create-form">
+          <label for="new-name">Project name</label>
+          <input type="text" id="new-name" name="name" placeholder="e.g. Farmers Market Orders" maxlength="70" required autocomplete="off">
+          <label for="new-stack">Starting stack (mock)</label>
+          <select id="new-stack" name="stack">
+            <option>Web app — HTML / CSS / JS</option>
+            <option>API service — Node</option>
+            <option>Mobile prototype</option>
+            <option>Automation / scripts</option>
+            <option>Not sure yet — ask Architect</option>
+          </select>
+          <label for="new-desc">What should it do?</label>
+          <textarea id="new-desc" name="desc" placeholder="One or two sentences is plenty." maxlength="300"></textarea>
+          <button type="submit" class="btn yellow block">Create project</button>
+        </form>
+        <button type="button" class="btn ghost block" id="reset-demo">Reset demo data</button>
+        <p class="hint">Reset restores the seeded demo projects and clears the local audit list.</p>
+      </section>
+    </div>
+
+    <!-- CENTER: conversation -->
+    <div class="col">
+      <section class="panel" aria-labelledby="chat-h">
+        <div class="panel-head">
+          <div>
+            <h2 id="chat-h">Developer conversation</h2>
+            <p class="sub" id="chat-sub">Ask for a plan, code, a fix, a security review, or tests. The Orchestrator routes your request to the right specialist &mdash; replies are simulated offline.</p>
+          </div>
+          <span class="pill yellow" id="chat-mode-pill">Learn mode</span>
+        </div>
+
+        <div class="chat-log" id="chat-log" aria-live="polite" aria-label="Conversation with Builder agents"></div>
+        <p class="typing" id="typing" aria-live="polite"></p>
+
+        <div class="quick" aria-label="Example requests">
+          <button type="button" class="chip" data-prompt="Plan the architecture for this project">Plan the architecture</button>
+          <button type="button" class="chip" data-prompt="Build the first feature with code">Build a feature</button>
+          <button type="button" class="chip" data-prompt="Debug this error: the form submits twice">Debug an error</button>
+          <button type="button" class="chip" data-prompt="Run a security review of auth and permissions">Security review</button>
+          <button type="button" class="chip" data-prompt="Write tests for the main flow">Write tests</button>
+          <button type="button" class="chip" data-prompt="Explain how routing works, step by step">Explain a concept</button>
+        </div>
+
+        <form class="composer" id="chat-form">
+          <div class="grow">
+            <label for="chat-input" class="sr-only">Message the Builder agents</label>
+            <textarea id="chat-input" placeholder="Describe what you want to build or fix&hellip; (Enter to send, Shift+Enter for a new line)" maxlength="1200"></textarea>
+          </div>
+          <button type="submit" class="btn" id="send-btn">Send</button>
+        </form>
+        <p class="hint">Tip: mention <b>deploy</b>, <b>delete</b>, <b>write to the repo</b>, or <b>change a secret</b> and watch the approval gate stop the request before anything happens.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="context-h">
+        <div class="panel-head">
+          <div>
+            <h2 id="context-h">Project context &amp; files</h2>
+            <p class="sub">Organize the files the agents may look at. Only checked files are included in the (mock) context for the current project.</p>
+          </div>
+          <span class="pill" id="ctx-pill">0 files in context</span>
+        </div>
+        <div aria-label="Context usage estimate">
+          <div class="hint" id="ctx-label">Mock context estimate: 0%</div>
+          <div class="ctx-bar" role="progressbar" aria-label="Mock context usage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="ctx-bar">
+            <div class="ctx-fill" id="ctx-fill"></div>
+          </div>
+        </div>
+        <div class="tree" id="file-tree" style="margin-top:8px"></div>
+        <form id="add-file-form">
+          <label for="new-file">Add a file path (mock)</label>
+          <div class="row">
+            <input type="text" id="new-file" placeholder="src/components/OrderList.js" maxlength="90" autocomplete="off" style="flex:2">
+            <button type="submit" class="btn ghost">Add file</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <!-- RIGHT: agents / approvals / audit -->
+    <div class="col right">
+      <section class="panel" aria-labelledby="agents-h">
+        <div class="panel-head">
+          <div>
+            <h2 id="agents-h">Agents</h2>
+            <p class="sub">Six specialists, one Orchestrator. Select an agent to direct your next request, or let the Orchestrator route it.</p>
+          </div>
+          <span class="pill">Mock</span>
+        </div>
+        <div class="orch">
+          <div class="name">Orchestrator <span>&mdash; routing</span></div>
+          <p>Understands the request, picks the specialist, assembles project context, and stops sensitive operations for your approval.</p>
+          <div class="route" id="route-display" aria-live="polite">
+            <b>Last route:</b> none yet. Send a message and the routing decision will appear here.
+          </div>
+          <button type="button" class="btn yellow small" id="orch-btn" style="margin-top:11px">Let Orchestrator route</button>
+        </div>
+        <div class="agents" id="agent-grid" role="group" aria-label="Specialist agents"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="approvals-h">
+        <div class="panel-head">
+          <div>
+            <h2 id="approvals-h">Approval controls</h2>
+            <p class="sub">These operations never run on their own. Each one opens an explicit approve / reject dialog and is recorded in the audit list.</p>
+          </div>
+          <span class="pill red">Gated</span>
+        </div>
+        <div id="pending-list" aria-live="polite"></div>
+        <div id="op-list"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="audit-h">
+        <div class="panel-head">
+          <div>
+            <h2 id="audit-h">Audit list</h2>
+            <p class="sub">Every routing decision, approval, and rejection in this demo, newest first.</p>
+          </div>
+          <button type="button" class="btn ghost small" id="clear-audit">Clear</button>
+        </div>
+        <ul class="audit" id="audit-list" aria-live="polite" aria-label="Audit events"></ul>
+      </section>
+    </div>
+  </div>
+
+  <footer>
+    <div class="box">
+      <strong style="color:var(--navy)">Aura Builder &mdash; offline interface demo.</strong>
+      Invitation only. Mock data only: projects, files, agent replies, approvals, and audit
+      events live solely in this browser&rsquo;s localStorage and can be wiped with
+      &ldquo;Reset demo data.&rdquo; No account, no server, no deployment, and no changes to
+      any live system are made from this page.
+    </div>
+  </footer>
+</main>
+
+<!-- Approval modal -->
+<div class="backdrop" id="backdrop">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-desc">
+    <span class="pill red">Approval required</span>
+    <h2 id="modal-title" style="margin-top:10px">Sensitive operation</h2>
+    <p id="modal-desc" style="margin:0;color:var(--muted);line-height:1.55"></p>
+    <dl>
+      <dt>Operation</dt><dd id="modal-op">—</dd>
+      <dt>Project</dt><dd id="modal-project">—</dd>
+      <dt>Requested by</dt><dd id="modal-by">—</dd>
+      <dt>Effect here</dt><dd>Offline demo: approving only records the decision in the audit list. Nothing is written, deleted, deployed, or changed anywhere.</dd>
+    </dl>
+    <div class="warnbox" id="modal-warn"></div>
+    <div class="confirm-check">
+      <input type="checkbox" id="modal-confirm">
+      <label for="modal-confirm">I understand this is a sensitive operation and I am explicitly approving or rejecting it. Nothing proceeds without my choice.</label>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn danger" id="modal-reject">Reject</button>
+      <button type="button" class="btn yellow" id="modal-approve" disabled>Approve</button>
+    </div>
+    <button type="button" class="btn ghost block" id="modal-later">Decide later (stays pending)</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* Aura Builder — OFFLINE DEMO. Mock data only.
+   No network calls. State persists in localStorage on this device only. */
+
+var STORAGE_KEY = "auraBuilderOfflineDemo.v1";
+
+var AGENTS = [
+  { id:"architect", name:"Architect", icon:"AR", role:"Requirements, system design, data model, phased plan.", state:"idle" },
+  { id:"coding",    name:"Coding",    icon:"</>", role:"Components, APIs, refactors. Generated is not tested.", state:"idle" },
+  { id:"debug",     name:"Debug",     icon:"DB", role:"Root-cause analysis and the smallest safe fix.", state:"idle" },
+  { id:"security",  name:"Security",  icon:"SE", role:"Permissions, secret exposure, dependency and auth review.", state:"idle" },
+  { id:"testing",   name:"Testing",   icon:"TE", role:"Test plans and honest pass / fail / skip reporting.", state:"idle" },
+  { id:"learning",  name:"Learning",  icon:"LE", role:"Plain-language teaching, one concept at a time.", state:"idle" }
+];
+
+var SENSITIVE_OPS = [
+  { id:"repo-write", name:"Repository write", desc:"Commit generated code to the project repository.", warn:"Writing to a repository changes shared code history. In a live system this would create a commit other people can pull." },
+  { id:"delete", name:"Delete resource", desc:"Permanently delete a project, file, or resource.", warn:"Deletion is destructive and may be irreversible. Confirm the exact target before approving." },
+  { id:"deploy", name:"Deploy", desc:"Publish the current build to a live environment.", warn:"Deploying makes changes visible to real users. A security and testing pass should come first." },
+  { id:"secret-change", name:"Secret change", desc:"Create, rotate, or revoke an API key or other secret value.", warn:"Secret changes can break running services and must never be pasted into chat or code. Values are never shown in this demo." }
+];
+
+function seedState(){
+  return {
+    mode:"learn",
+    activeAgent:"orchestrator",
+    currentProjectId:"demo-inventory",
+    projects:[
+      { id:"demo-inventory", name:"Northwind Inventory API", stack:"API service — Node",
+        desc:"Track stock levels for a small warehouse and flag low items.",
+        archived:false, demo:true,
+        files:[
+          {path:"README.md", inContext:true},{path:"package.json", inContext:true},
+          {path:"src/server.js", inContext:true},{path:"src/routes/items.js", inContext:true},
+          {path:"src/db/schema.sql", inContext:false},{path:"tests/items.test.js", inContext:true}
+        ]},
+      { id:"demo-portfolio", name:"Studio Portfolio Site", stack:"Web app — HTML / CSS / JS",
+        desc:"One-page portfolio with a contact form and project gallery.",
+        archived:false, demo:true,
+        files:[
+          {path:"index.html", inContext:true},{path:"css/styles.css", inContext:true},
+          {path:"js/gallery.js", inContext:false},{path:"assets/notes.md", inContext:false}
+        ]},
+      { id:"demo-scheduler", name:"Clinic Scheduler Prototype", stack:"Mobile prototype",
+        desc:"Appointment list prototype with reminder states.",
+        archived:true, demo:true,
+        files:[
+          {path:"app/App.js", inContext:true},{path:"app/screens/Schedule.js", inContext:true},
+          {path:"docs/plan.md", inContext:false}
+        ]}
+    ],
+    messages:[
+      { who:"system", name:"Offline demo", text:"Mock conversation. Replies are simulated locally — no server is contacted." },
+      { who:"agent", name:"Orchestrator", text:"Welcome to Aura Builder (offline demo). Pick a project on the left, choose Learn or Pro up top, then tell me what you want to build. I will route your request to the right specialist and show the routing decision." }
+    ],
+    approvals:[],
+    audit:[],
+    lastRoute:null
+  };
+}
+
+var state = loadState();
+var pendingModalId = null;
+var lastFocused = null;
+
+function loadState(){
+  try{
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if(!raw) return seedState();
+    var parsed = JSON.parse(raw);
+    if(!parsed || !Array.isArray(parsed.projects)) return seedState();
+    return parsed;
+  }catch(e){ return seedState(); }
+}
+function saveState(){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }catch(e){ /* storage unavailable: demo still works in-session */ }
+}
+function esc(s){
+  return String(s == null ? "" : s)
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+function nowLabel(){
+  return new Date().toLocaleString([], {dateStyle:"medium", timeStyle:"short"});
+}
+function uid(prefix){
+  return prefix + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,7);
+}
+function currentProject(){
+  for(var i=0;i<state.projects.length;i++){
+    if(state.projects[i].id === state.currentProjectId) return state.projects[i];
+  }
+  return state.projects[0] || null;
+}
+function agentById(id){
+  for(var i=0;i<AGENTS.length;i++){ if(AGENTS[i].id === id) return AGENTS[i]; }
+  return null;
+}
+function audit(kind, text){
+  state.audit.unshift({ id:uid("evt"), kind:kind, text:text, at:nowLabel() });
+  if(state.audit.length > 80) state.audit.length = 80;
+}
+var toastTimer = null;
+function toast(text){
+  var el = document.getElementById("toast");
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ el.classList.remove("show"); }, 3200);
+}
+
+/* ---------------- Rendering ---------------- */
+function renderAll(){
+  renderMode(); renderStats(); renderProjects(); renderChat();
+  renderAgents(); renderFiles(); renderOps(); renderPending(); renderAudit();
+  saveState();
+}
+
+function renderMode(){
+  var learn = state.mode === "learn";
+  document.getElementById("mode-learn").setAttribute("aria-pressed", String(learn));
+  document.getElementById("mode-pro").setAttribute("aria-pressed", String(!learn));
+  document.getElementById("mode-hint").textContent = learn
+    ? "Learn mode: plain language, step by step, one idea at a time."
+    : "Pro mode: terse, diff-first, assumes you know the stack.";
+  document.getElementById("chat-mode-pill").textContent = learn ? "Learn mode" : "Pro mode";
+  document.getElementById("create-guidance").textContent = learn
+    ? "Name what you want to build. You can refine the details with the Architect agent next."
+    : "Name it, pick a stack, ship the brief. Architect refines on request.";
+  document.getElementById("chat-sub").textContent = learn
+    ? "Ask for a plan, code, a fix, a security review, or tests. I will explain each step in plain language. Replies are simulated offline."
+    : "Plan / code / fix / review / tests. Orchestrator routes; output is diff-first. Replies are simulated offline.";
+}
+
+function renderStats(){
+  var p = currentProject();
+  document.getElementById("stat-project").textContent = p ? p.name : "None";
+  document.getElementById("stat-project-sub").textContent = p ? (p.stack + (p.archived ? " · archived" : "")) : "Create a project to begin";
+  document.getElementById("stat-projects").textContent = String(state.projects.length);
+  document.getElementById("stat-mode").textContent = state.mode === "learn" ? "Learn" : "Pro";
+  document.getElementById("stat-mode-sub").textContent = state.mode === "learn" ? "Guided explanations" : "Terse, diff-first";
+  var a = agentById(state.activeAgent);
+  document.getElementById("stat-agent").textContent = a ? a.name + " agent" : "Orchestrator";
+  document.getElementById("stat-agent-sub").textContent = a ? a.role : "Routing requests";
+  var pending = state.approvals.filter(function(x){ return x.status === "pending"; }).length;
+  document.getElementById("stat-approvals").textContent = String(pending);
+}
+
+function renderProjects(){
+  var list = document.getElementById("project-list");
+  if(!state.projects.length){
+    list.innerHTML = '<div class="empty">No projects yet.<br>Create your first one below.</div>';
+  } else {
+    list.innerHTML = state.projects.map(function(p){
+      var current = p.id === state.currentProjectId;
+      return '<button type="button" class="project" role="listitem" data-project="' + esc(p.id) + '" aria-current="' + current + '" aria-label="Select project ' + esc(p.name) + '">'
+        + '<span class="name">' + esc(p.name) + '</span>'
+        + '<span class="meta" style="display:block">' + esc(p.desc || "No description yet.") + '</span>'
+        + '<span class="tags"><span class="tag">' + esc(p.stack) + '</span>'
+        + (p.demo ? '<span class="tag">Demo data</span>' : '<span class="tag">Yours (local)</span>')
+        + (p.archived ? '<span class="tag arch">Archived</span>' : '')
+        + '<span class="tag">' + p.files.length + ' files</span></span></button>';
+    }).join("");
+    Array.prototype.forEach.call(list.querySelectorAll("[data-project]"), function(btn){
+      btn.addEventListener("click", function(){
+        state.currentProjectId = btn.getAttribute("data-project");
+        var p = currentProject();
+        audit("Project selected", p ? p.name : "");
+        renderAll();
+        toast("Current project: " + (p ? p.name : ""));
+      });
+    });
+  }
+  var p2 = currentProject();
+  document.getElementById("archive-btn").textContent = p2 && p2.archived ? "Unarchive current" : "Archive current";
+  document.getElementById("archive-btn").disabled = !p2;
+  document.getElementById("delete-project-btn").disabled = !p2;
+}
+
+function renderChat(){
+  var log = document.getElementById("chat-log");
+  log.innerHTML = state.messages.map(function(m){
+    return '<div class="msg ' + esc(m.who) + '"><div class="who">' + esc(m.name) + '</div>' + esc(m.text) + '</div>';
+  }).join("");
+  log.scrollTop = log.scrollHeight;
+}
+
+function agentState(id){
+  var waiting = state.approvals.some(function(x){ return x.status === "pending"; });
+  if(waiting && state.activeAgent === id) return {cls:"waiting", label:"Awaiting approval"};
+  if(state.activeAgent === id) return {cls:"active", label:"Active"};
+  return {cls:"idle", label:"Idle"};
+}
+
+function renderAgents(){
+  var grid = document.getElementById("agent-grid");
+  grid.innerHTML = AGENTS.map(function(a){
+    var st = agentState(a.id);
+    return '<button type="button" class="agent" data-agent="' + a.id + '" aria-pressed="' + (state.activeAgent === a.id) + '" aria-label="Direct next request to ' + a.name + ' agent">'
+      + '<span class="icon" aria-hidden="true">' + esc(a.icon) + '</span>'
+      + '<span class="name" style="display:block">' + a.name + ' agent</span>'
+      + '<span class="role" style="display:block">' + esc(a.role) + '</span>'
+      + '<span class="state ' + st.cls + '" style="display:block">&#9679; ' + st.label + '</span></button>';
+  }).join("");
+  Array.prototype.forEach.call(grid.querySelectorAll("[data-agent]"), function(btn){
+    btn.addEventListener("click", function(){
+      state.activeAgent = btn.getAttribute("data-agent");
+      var a = agentById(state.activeAgent);
+      audit("Agent selected", (a ? a.name : state.activeAgent) + " agent will take the next request.");
+      renderAll();
+      toast((a ? a.name : "") + " agent selected for your next request.");
+    });
+  });
+  var route = document.getElementById("route-display");
+  if(state.lastRoute){
+    route.innerHTML = "<b>Last route:</b> Orchestrator &rarr; <b>" + esc(state.lastRoute.agentName)
+      + " agent</b><br>Reason: " + esc(state.lastRoute.reason)
+      + "<br>Mode: " + esc(state.lastRoute.mode) + " &middot; Project: " + esc(state.lastRoute.project);
+  } else {
+    route.innerHTML = "<b>Last route:</b> none yet. Send a message and the routing decision will appear here.";
+  }
+}
+
+function renderFiles(){
+  var p = currentProject();
+  var tree = document.getElementById("file-tree");
+  if(!p){
+    tree.innerHTML = '<div class="empty">No project selected.</div>';
+    document.getElementById("ctx-pill").textContent = "0 files in context";
+    setCtxBar(0);
+    return;
+  }
+  var groups = {};
+  p.files.forEach(function(f){
+    var parts = f.path.split("/");
+    var folder = parts.length > 1 ? parts.slice(0,-1).join("/") + "/" : "(project root)";
+    if(!groups[folder]) groups[folder] = [];
+    groups[folder].push(f);
+  });
+  var html = "";
+  Object.keys(groups).sort().forEach(function(folder){
+    html += '<div class="folder">' + esc(folder) + '</div>';
+    groups[folder].forEach(function(f){
+      html += '<div class="file"><code>' + esc(f.path) + '</code>'
+        + '<label><input type="checkbox" data-file="' + esc(f.path) + '" ' + (f.inContext ? "checked" : "")
+        + ' aria-label="Include ' + esc(f.path) + ' in agent context"> in context</label></div>';
+    });
+  });
+  tree.innerHTML = html || '<div class="empty">No files yet. Add a mock file path below.</div>';
+  Array.prototype.forEach.call(tree.querySelectorAll("[data-file]"), function(box){
+    box.addEventListener("change", function(){
+      var path = box.getAttribute("data-file");
+      p.files.forEach(function(f){ if(f.path === path) f.inContext = box.checked; });
+      audit("Context updated", (box.checked ? "Included " : "Removed ") + path + " (" + p.name + ").");
+      renderAll();
+    });
+  });
+  var inCtx = p.files.filter(function(f){ return f.inContext; }).length;
+  document.getElementById("ctx-pill").textContent = inCtx + " of " + p.files.length + " files in context";
+  var pct = p.files.length ? Math.round((inCtx / p.files.length) * 100) : 0;
+  setCtxBar(pct);
+}
+function setCtxBar(pct){
+  document.getElementById("ctx-fill").style.width = pct + "%";
+  document.getElementById("ctx-bar").setAttribute("aria-valuenow", String(pct));
+  document.getElementById("ctx-label").textContent =
+    "Mock context estimate: " + pct + "% of this project's files selected (demo figure, not a real token count).";
+}
+
+function renderOps(){
+  var list = document.getElementById("op-list");
+  list.innerHTML = SENSITIVE_OPS.map(function(op){
+    return '<div class="op"><div class="grow"><div class="name">' + esc(op.name) + '</div>'
+      + '<div class="desc">' + esc(op.desc) + '</div></div>'
+      + '<button type="button" class="btn ghost small" data-op="' + op.id + '" aria-label="Request approval for ' + esc(op.name) + '">Request&hellip;</button></div>';
+  }).join("");
+  Array.prototype.forEach.call(list.querySelectorAll("[data-op]"), function(btn){
+    btn.addEventListener("click", function(){
+      requestApproval(btn.getAttribute("data-op"), "You (approval controls)");
+    });
+  });
+}
+
+function renderPending(){
+  var pending = state.approvals.filter(function(x){ return x.status === "pending"; });
+  var el = document.getElementById("pending-list");
+  if(!pending.length){ el.innerHTML = ""; return; }
+  el.innerHTML = pending.map(function(x){
+    return '<div class="pending-item"><div class="name">&#9203; Pending: ' + esc(x.opName) + '</div>'
+      + '<div class="meta">Project: ' + esc(x.projectName) + '<br>Requested by: ' + esc(x.requestedBy)
+      + '<br>' + esc(x.at) + ' &middot; nothing has run.</div>'
+      + '<button type="button" class="btn yellow small" data-review="' + esc(x.id) + '">Review &amp; decide</button></div>';
+  }).join("");
+  Array.prototype.forEach.call(el.querySelectorAll("[data-review]"), function(btn){
+    btn.addEventListener("click", function(){ openModal(btn.getAttribute("data-review")); });
+  });
+}
+
+function renderAudit(){
+  var list = document.getElementById("audit-list");
+  if(!state.audit.length){
+    list.innerHTML = '<li style="color:var(--muted)">No audit events yet. Routing decisions and approval choices will appear here.</li>';
+    return;
+  }
+  list.innerHTML = state.audit.map(function(e){
+    return '<li><time>' + esc(e.at) + '</time><span class="kind">' + esc(e.kind) + ':</span> ' + esc(e.text) + '</li>';
+  }).join("");
+}
+
+/* ---------------- Mock routing + replies ---------------- */
+function detectSensitive(text){
+  var t = text.toLowerCase();
+  if(/\b(deploy|publish|go live|ship it)\b/.test(t)) return "deploy";
+  if(/\b(delete|remove|drop|wipe|erase)\b/.test(t)) return "delete";
+  if(/\b(secret|api key|rotate|revoke|credential)\b/.test(t)) return "secret-change";
+  if(/\b(commit|push|write to (the )?repo|repository write)\b/.test(t)) return "repo-write";
+  return null;
+}
+function routeRequest(text){
+  if(state.activeAgent !== "orchestrator"){
+    var chosen = agentById(state.activeAgent);
+    return { agent:chosen, reason:"You directed this request to the " + chosen.name + " agent." };
+  }
+  var t = text.toLowerCase();
+  var rules = [
+    ["security", /\b(security|auth|permission|vulnerab|secret|access control)\b/, "Request mentions security, auth, or permissions."],
+    ["debug",    /\b(debug|error|bug|broken|crash|fails?|exception|twice)\b/, "Request describes an error or unexpected behavior."],
+    ["testing",  /\b(test|tests|coverage|regression|qa)\b/, "Request asks for tests or verification."],
+    ["learning", /\b(explain|teach|how does|what is|learn|step by step|understand)\b/, "Request asks for an explanation."],
+    ["architect",/\b(plan|architect|design|structure|schema|database|roadmap)\b/, "Request asks for a plan or system design."],
+    ["coding",   /\b(build|code|implement|create|add|feature|component|api|form|page)\b/, "Request asks to build or change code."]
+  ];
+  for(var i=0;i<rules.length;i++){
+    if(rules[i][1].test(t)) return { agent:agentById(rules[i][0]), reason:rules[i][2] };
+  }
+  return { agent:agentById(state.mode === "learn" ? "learning" : "architect"),
+           reason:"No specialist keyword matched; defaulting for " + state.mode + " mode." };
+}
+
+function mockReply(agent, text, project){
+  var learn = state.mode === "learn";
+  var name = project ? project.name : "your project";
+  var ctxCount = project ? project.files.filter(function(f){ return f.inContext; }).length : 0;
+  var replies = {
+    architect: learn
+      ? "Here is a simple plan for " + name + ", one step at a time:\n1) Write down the one job this project must do well.\n2) List the screens or endpoints that job needs.\n3) Decide what data each one stores.\n4) Build the smallest version, test it, then add the next piece.\nI looked at " + ctxCount + " file(s) you marked as context. Want me to expand step 1 together?"
+      : "Plan (" + name + ", " + ctxCount + " ctx files):\n- Scope: single core flow first\n- Data model: entities + relations, migrations versioned\n- Interfaces: API contracts before UI\n- Phases: skeleton -> core flow -> hardening; rollback per phase\nSay the word and Coding takes phase 1.",
+    coding: learn
+      ? "I can build that for " + name + ". Here is how I would approach it, in plain terms:\n1) Create the smallest piece that works on its own.\n2) Wire it to the data it needs.\n3) Check it by hand before adding more.\nNote: generated code is not tested code — the Testing agent verifies it next, and writing it to a repository needs your approval first."
+      : "Proposed change (" + name + "):\n- New module + wiring, minimal surface area\n- No secrets in code; config via environment\n- State: generated, NOT tested\nNext: Testing pass, then repo-write approval gate before any commit.",
+    debug: learn
+      ? "Let's find the cause together instead of guessing:\n1) Reproduce the problem the same way every time.\n2) Check what changed most recently.\n3) Narrow it down to the smallest piece that still fails.\n4) Fix that piece, then add a test so it cannot quietly come back.\nTell me the exact steps that trigger it in " + name + " and we will start at step 1."
+      : "Debug path (" + name + "): reproduce -> bisect recent changes -> isolate minimal failing case -> patch -> regression test. Paste the stack trace / repro steps and I will narrow it.",
+    security: learn
+      ? "Good instinct checking this early. For " + name + " I would review, in plain language:\n1) Who is allowed to do what — and is that checked on the server, not just hidden in the interface?\n2) Are any secret values sitting in code or chat? They should never be.\n3) Are dependencies up to date?\nFindings would be listed by severity with a fix for each. Nothing changes without your approval."
+      : "Security review (" + name + "): server-side authz on every route, least-privilege roles, secret-exposure scan, dependency audit, isolation between projects. Findings by severity + fixes. Mandatory before any deploy or access change.",
+    testing: learn
+      ? "Testing means proving the main flow works before real people rely on it. For " + name + " I suggest:\n1) One happy-path test: the normal journey, start to finish.\n2) One failure test: bad input handled gracefully.\n3) One edge test: empty or oversized data.\nI will always report real counts — passed, failed, skipped — never made-up results."
+      : "Test plan (" + name + "): unit for core logic, integration for API contracts, one end-to-end happy path, regression for known bugs. Report format: pass/fail/skip counts, executed vs requires-infra separated. No fabricated results.",
+    learning: learn
+      ? "Happy to explain. The short version: your request goes to the Orchestrator, which reads it, picks the best specialist, and hands over only the project files you marked as context. Sensitive actions stop for your approval.\nOne question to check understanding: which agent do you think should review a change to who can access " + name + "?"
+      : "Routing model: Orchestrator classifies intent, assembles allowlisted context, dispatches to one specialist, records the run, gates sensitive ops behind explicit approval. Ask for a deep dive on any stage."
+  };
+  return replies[agent.id] || replies.learning;
+}
+
+function sendMessage(text){
+  var clean = text.trim();
+  if(!clean) return;
+  var project = currentProject();
+  state.messages.push({ who:"user", name:"You", text:clean });
+  renderChat(); saveState();
+
+  var typing = document.getElementById("typing");
+  typing.textContent = "Orchestrator is routing your request… (mock, offline)";
+
+  setTimeout(function(){
+    typing.textContent = "";
+    var sensitiveId = detectSensitive(clean);
+    var routed = routeRequest(clean);
+    state.activeAgent = routed.agent.id;
+    state.lastRoute = {
+      agentName: routed.agent.name,
+      reason: routed.reason,
+      mode: state.mode === "learn" ? "Learn" : "Pro",
+      project: project ? project.name : "none"
+    };
+    audit("Routed", "Orchestrator -> " + routed.agent.name + " agent. " + routed.reason);
+
+    if(sensitiveId){
+      var op = SENSITIVE_OPS.filter(function(o){ return o.id === sensitiveId; })[0];
+      state.messages.push({ who:"agent", name:routed.agent.name + " agent",
+        text:"That request involves a sensitive operation (" + op.name.toLowerCase() + "), so I am stopping here. Nothing has run. Review the approval dialog and explicitly approve or reject it — your decision will be recorded in the audit list." });
+      renderAll();
+      requestApproval(sensitiveId, routed.agent.name + " agent (from your message)");
+      return;
+    }
+    state.messages.push({ who:"agent", name:routed.agent.name + " agent",
+      text:mockReply(routed.agent, clean, project) });
+    renderAll();
+  }, 650);
+}
+
+/* ---------------- Approvals ---------------- */
+function requestApproval(opId, requestedBy, deleteProjectId){
+  var op = SENSITIVE_OPS.filter(function(o){ return o.id === opId; })[0];
+  if(!op) return;
+  var project = currentProject();
+  var record = {
+    id: uid("approval"),
+    opId: op.id,
+    opName: op.name + (deleteProjectId && project ? " — project \u201C" + project.name + "\u201D" : ""),
+    warn: op.warn,
+    projectId: project ? project.id : null,
+    projectName: project ? project.name : "(no project)",
+    requestedBy: requestedBy,
+    status: "pending",
+    at: nowLabel(),
+    deleteProjectId: deleteProjectId || null
+  };
+  state.approvals.unshift(record);
+  audit("Approval requested", op.name + " for " + record.projectName + " (requested by " + requestedBy + "). Nothing has run.");
+  renderAll();
+  openModal(record.id);
+}
+
+function openModal(id){
+  var record = state.approvals.filter(function(x){ return x.id === id; })[0];
+  if(!record || record.status !== "pending") return;
+  pendingModalId = id;
+  lastFocused = document.activeElement;
+  document.getElementById("modal-title").textContent = "Approve: " + record.opName + "?";
+  document.getElementById("modal-desc").textContent =
+    "This operation is gated. It will not proceed unless you explicitly approve it below.";
+  document.getElementById("modal-op").textContent = record.opName;
+  document.getElementById("modal-project").textContent = record.projectName;
+  document.getElementById("modal-by").textContent = record.requestedBy + " · " + record.at;
+  document.getElementById("modal-warn").textContent = record.warn;
+  var check = document.getElementById("modal-confirm");
+  check.checked = false;
+  document.getElementById("modal-approve").disabled = true;
+  document.getElementById("backdrop").classList.add("open");
+  check.focus();
+}
+function closeModal(){
+  document.getElementById("backdrop").classList.remove("open");
+  pendingModalId = null;
+  if(lastFocused && lastFocused.focus) lastFocused.focus();
+}
+function decide(approved){
+  var record = state.approvals.filter(function(x){ return x.id === pendingModalId; })[0];
+  if(!record) { closeModal(); return; }
+  record.status = approved ? "approved" : "rejected";
+  record.decidedAt = nowLabel();
+  audit(approved ? "Approved" : "Rejected",
+    record.opName + " for " + record.projectName + " — " + (approved
+      ? "explicitly approved by you. Offline demo: recorded only, nothing executed."
+      : "explicitly rejected by you. Nothing ran."));
+  state.messages.push({ who:"system", name:"Approval gate",
+    text:(approved ? "Approved: " : "Rejected: ") + record.opName + " (" + record.projectName + "). "
+      + (approved ? "Recorded in the audit list. In this offline demo nothing was executed."
+                  : "Nothing ran.") });
+  if(approved && record.deleteProjectId){
+    state.projects = state.projects.filter(function(p){ return p.id !== record.deleteProjectId; });
+    if(state.currentProjectId === record.deleteProjectId){
+      state.currentProjectId = state.projects.length ? state.projects[0].id : null;
+    }
+    audit("Project deleted (local demo)", record.projectName + " removed from this browser after explicit approval.");
+  }
+  closeModal();
+  renderAll();
+  toast(approved ? "Approved and logged. Nothing executed (offline demo)." : "Rejected and logged. Nothing ran.");
+}
+
+/* ---------------- Events ---------------- */
+document.getElementById("mode-learn").addEventListener("click", function(){ setMode("learn"); });
+document.getElementById("mode-pro").addEventListener("click", function(){ setMode("pro"); });
+function setMode(mode){
+  if(state.mode === mode) return;
+  state.mode = mode;
+  audit("Mode changed", "Guidance mode set to " + (mode === "learn" ? "Learn" : "Pro") + ".");
+  state.messages.push({ who:"system", name:"Mode",
+    text: mode === "learn"
+      ? "Learn mode on: plain language, step by step, one idea at a time."
+      : "Pro mode on: terse, diff-first, minimal hand-holding." });
+  renderAll();
+}
+
+document.getElementById("orch-btn").addEventListener("click", function(){
+  state.activeAgent = "orchestrator";
+  audit("Agent selected", "Orchestrator will route the next request.");
+  renderAll();
+  toast("Orchestrator will route your next request.");
+});
+
+document.getElementById("create-form").addEventListener("submit", function(ev){
+  ev.preventDefault();
+  var name = document.getElementById("new-name").value.trim();
+  if(!name) return;
+  var project = {
+    id: uid("project"),
+    name: name,
+    stack: document.getElementById("new-stack").value,
+    desc: document.getElementById("new-desc").value.trim(),
+    archived:false, demo:false,
+    files:[
+      {path:"README.md", inContext:true},
+      {path:"src/main.js", inContext:true},
+      {path:"docs/plan.md", inContext:false}
+    ]
+  };
+  state.projects.unshift(project);
+  state.currentProjectId = project.id;
+  audit("Project created", project.name + " (" + project.stack + "), stored locally in this browser.");
+  state.messages.push({ who:"agent", name:"Architect agent",
+    text: state.mode === "learn"
+      ? "New project created: " + project.name + ". Next step: tell me the one job it must do well, and I will sketch a simple plan before any code is written."
+      : "Project created: " + project.name + " [" + project.stack + "]. Send scope; Architect returns phased plan." });
+  ev.target.reset();
+  renderAll();
+  toast("Project created: " + project.name);
+});
+
+document.getElementById("rename-btn").addEventListener("click", function(){
+  var p = currentProject(); if(!p) return;
+  var name = window.prompt("Rename project (local demo only):", p.name);
+  if(name === null) return;
+  name = name.trim().slice(0,70);
+  if(!name){ toast("Name cannot be empty."); return; }
+  audit("Project renamed", p.name + " -> " + name + " (local demo state only).");
+  p.name = name;
+  renderAll();
+  toast("Project renamed: " + name);
+});
+document.getElementById("archive-btn").addEventListener("click", function(){
+  var p = currentProject(); if(!p) return;
+  p.archived = !p.archived;
+  audit(p.archived ? "Project archived" : "Project unarchived", p.name + " (local demo state only).");
+  renderAll();
+});
+document.getElementById("delete-project-btn").addEventListener("click", function(){
+  var p = currentProject(); if(!p) return;
+  requestApproval("delete", "You (project controls)", p.id);
+});
+
+document.getElementById("add-file-form").addEventListener("submit", function(ev){
+  ev.preventDefault();
+  var p = currentProject(); if(!p) return;
+  var input = document.getElementById("new-file");
+  var path = input.value.trim().replace(/^\/+/, "");
+  if(!path) return;
+  if(p.files.some(function(f){ return f.path === path; })){
+    toast("That file is already listed.");
+    return;
+  }
+  p.files.push({ path:path, inContext:true });
+  audit("File added (mock)", path + " added to " + p.name + " and included in context.");
+  input.value = "";
+  renderAll();
+});
+
+document.getElementById("chat-form").addEventListener("submit", function(ev){
+  ev.preventDefault();
+  var input = document.getElementById("chat-input");
+  sendMessage(input.value);
+  input.value = "";
+  input.focus();
+});
+document.getElementById("chat-input").addEventListener("keydown", function(ev){
+  if(ev.key === "Enter" && !ev.shiftKey){
+    ev.preventDefault();
+    document.getElementById("chat-form").requestSubmit();
+  }
+});
+Array.prototype.forEach.call(document.querySelectorAll("[data-prompt]"), function(chip){
+  chip.addEventListener("click", function(){ sendMessage(chip.getAttribute("data-prompt")); });
+});
+
+document.getElementById("modal-confirm").addEventListener("change", function(ev){
+  document.getElementById("modal-approve").disabled = !ev.target.checked;
+});
+document.getElementById("modal-approve").addEventListener("click", function(){ decide(true); });
+document.getElementById("modal-reject").addEventListener("click", function(){ decide(false); });
+document.getElementById("modal-later").addEventListener("click", function(){
+  audit("Approval deferred", "Decision postponed; the operation stays pending and nothing has run.");
+  closeModal(); renderAll();
+  toast("Left pending. Nothing has run.");
+});
+document.getElementById("backdrop").addEventListener("click", function(ev){
+  if(ev.target === this) document.getElementById("modal-later").click();
+});
+document.addEventListener("keydown", function(ev){
+  if(ev.key === "Escape" && document.getElementById("backdrop").classList.contains("open")){
+    document.getElementById("modal-later").click();
+  }
+});
+
+document.getElementById("clear-audit").addEventListener("click", function(){
+  state.audit = [];
+  renderAll();
+  toast("Audit list cleared (local demo only).");
+});
+document.getElementById("reset-demo").addEventListener("click", function(){
+  state = seedState();
+  audit("Demo reset", "Seeded demo projects restored; local demo state cleared.");
+  renderAll();
+  toast("Demo data reset.");
+});
+
+renderAll();
+</script>
+</body>
+</html>
