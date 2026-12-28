@@ -9,7 +9,9 @@
   "scripts": {
     "test": "node --test tests/builder-prep.test.mjs tests/review.test.mjs tests/continue.test.mjs",
     "test:emulator": "firebase emulators:exec --only firestore \"node --test tests/firestore-rules.emulator.test.mjs\"",
-    "rehearse:bootstrap": "node scripts/rehearse-owner-bootstrap.mjs"
+    "rehearse:bootstrap": "node scripts/rehearse-owner-bootstrap.mjs",
+    "preview": "node serve.mjs",
+    "start": "node serve.mjs"
   },
   "type": "module"
 }

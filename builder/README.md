@@ -39,3 +39,14 @@ npm run test:emulator
 ## Boundaries
 No deploy, no published rules, no production changes, no live Builder
 access until Brittany + Sage authorize Phase 1.
+
+## Local preview (see and click Aura Builder)
+Requirements: Node 20+ only. No install, no credentials, no production connection.
+```bash
+git checkout feature/aura-builder
+cd builder
+npm run preview
+```
+Then open **http://localhost:4173** in your browser. Stop with Ctrl+C.
+Port busy? `node serve.mjs 4174` then open http://localhost:4174.
+All data is local mock data; agent replies are labeled SIMULATED.

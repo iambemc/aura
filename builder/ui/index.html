@@ -355,6 +355,7 @@
         </div>
         <div id="project-list" role="list" aria-label="Your projects"></div>
         <div class="row" style="margin-top:6px">
+          <button type="button" class="btn ghost small" id="rename-btn">Rename current</button>
           <button type="button" class="btn ghost small" id="archive-btn">Archive current</button>
           <button type="button" class="btn danger small" id="delete-project-btn">Delete current&hellip;</button>
         </div>
@@ -1050,6 +1051,17 @@ document.getElementById("create-form").addEventListener("submit", function(ev){
   toast("Project created: " + project.name);
 });
 
+document.getElementById("rename-btn").addEventListener("click", function(){
+  var p = currentProject(); if(!p) return;
+  var name = window.prompt("Rename project (local demo only):", p.name);
+  if(name === null) return;
+  name = name.trim().slice(0,70);
+  if(!name){ toast("Name cannot be empty."); return; }
+  audit("Project renamed", p.name + " -> " + name + " (local demo state only).");
+  p.name = name;
+  renderAll();
+  toast("Project renamed: " + name);
+});
 document.getElementById("archive-btn").addEventListener("click", function(){
   var p = currentProject(); if(!p) return;
   p.archived = !p.archived;
