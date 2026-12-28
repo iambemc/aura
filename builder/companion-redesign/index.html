@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Aura — a quiet place</title>
+<style>
+:root{--cream:#FAF6F0;--warm:#FFFDF9;--taupe:#A89B8C;--clay:#C4A484;--claysoft:#F0E4D6;--ink:#3E362E;--muted:#7A6F62;--sage:#8A9B84;--line:#E7DCCB}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--cream);color:var(--ink);font-size:17px;line-height:1.6}
+h1,h2,.serif{font-family:Georgia,"Times New Roman",serif;font-weight:500}
+button{font:inherit;cursor:pointer}input,textarea{font:inherit}
+.app{display:flex;min-height:100dvh}
+/* quiet side nav (desktop) */
+.side{width:220px;flex:0 0 220px;padding:32px 22px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.logo{font-family:Georgia,serif;font-size:30px;margin:0 0 4px}.tag{color:var(--muted);font-size:14px;margin:0 0 28px}
+.navbtn{display:block;width:100%;text-align:left;background:none;border:0;padding:11px 14px;border-radius:12px;color:var(--muted)}
+.navbtn:hover{background:var(--claysoft)}.navbtn.active{background:var(--warm);color:var(--ink);box-shadow:0 1px 4px rgba(62,54,46,.08)}
+.side .spacer{flex:1}.crisis{font-size:14px;color:var(--muted);background:var(--warm);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.crisis a{color:var(--ink);font-weight:700}
+/* main */
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+.wrap{width:100%;max-width:720px;margin:0 auto;padding:40px 22px 24px;flex:1;display:flex;flex-direction:column;min-height:0}
+.welcome h1{font-size:36px;margin:0 0 6px}.welcome p{color:var(--muted);margin:0 0 8px;font-size:18px}
+.disclosure{font-size:13px;color:var(--taupe);margin:0 0 22px}
+.view{display:none;flex-direction:column;min-height:0;flex:1}.view.active{display:flex}
+.chat{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:16px;padding:8px 2px 18px;min-height:180px}
+.msg{max-width:88%;padding:14px 18px;border-radius:20px;white-space:pre-wrap}
+.msg.aura{background:var(--warm);align-self:flex-start;border:1px solid var(--line);border-bottom-left-radius:6px}
+.msg.aura .who{font-family:Georgia,serif;color:var(--clay);font-size:14px;display:block;margin-bottom:4px}
+.msg.me{background:var(--claysoft);align-self:flex-end;border-bottom-right-radius:6px}
+.meta{display:block;font-size:12px;color:var(--taupe);margin-top:8px}
+.starters{display:flex;flex-wrap:wrap;gap:9px;margin:4px 0 16px}
+.chip{background:var(--warm);border:1px solid var(--line);border-radius:999px;padding:9px 15px;color:var(--muted)}
+.chip:hover{border-color:var(--clay);color:var(--ink)}
+.composer{display:flex;gap:10px;align-items:flex-end;background:var(--warm);border:1px solid var(--line);border-radius:22px;padding:10px 10px 10px 18px;box-shadow:0 4px 18px rgba(62,54,46,.06)}
+.composer textarea{flex:1;border:0;outline:0;resize:none;background:none;max-height:120px;padding:8px 0}
+.iconbtn{width:46px;height:46px;flex:0 0 46px;border-radius:50%;border:1px solid var(--line);background:var(--cream);font-size:19px}
+.send{background:var(--clay);color:#fff;border:0;border-radius:999px;padding:12px 22px}
+.card{background:var(--warm);border:1px solid var(--line);border-radius:20px;padding:22px;margin:0 0 16px}
+.card h2{margin:0 0 8px;font-size:24px}.muted{color:var(--muted)}
+.field{width:100%;border:1px solid var(--line);border-radius:14px;padding:13px 15px;background:var(--cream);margin:0 0 12px}
+.btn{background:var(--clay);color:#fff;border:0;border-radius:999px;padding:12px 24px}
+.btn.ghost{background:none;color:var(--muted);border:1px solid var(--line)}
+.entry{margin:0 0 14px}.entry time{color:var(--taupe);font-size:14px}
+/* mobile tab bar */
+.tabs{display:none}
+@media(max-width:820px){
+ .side{display:none}.wrap{padding:26px 18px 12px}.welcome h1{font-size:30px}
+ .tabs{display:flex;position:sticky;bottom:0;background:var(--warm);border-top:1px solid var(--line);padding:6px 2px calc(6px + env(safe-area-inset-bottom))}
+ .tabs button{flex:1;background:none;border:0;color:var(--muted);font-size:12px;padding:9px 2px;border-radius:12px;min-height:52px}
+ .tabs button.active{color:var(--ink);background:var(--claysoft)}
+ .msg{max-width:94%}
+}
+/* hidden builder */
+#dot{position:fixed;right:10px;bottom:76px;width:12px;height:12px;border-radius:50%;background:var(--line);border:0;opacity:.55;padding:0}
+@media(min-width:821px){#dot{bottom:14px}}
+.overlay{position:fixed;inset:0;background:rgba(62,54,46,.45);display:none;align-items:center;justify-content:center;padding:18px;z-index:20}
+.overlay.open{display:flex}
+.panel{background:var(--warm);border-radius:24px;max-width:560px;width:100%;max-height:92dvh;display:flex;flex-direction:column;padding:26px;overflow:hidden}
+.panel h2{margin:0 0 6px}.err{color:#9B4A3A;min-height:24px}
+.bchat{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:10px 0;min-height:200px}
+.msg.builder{background:#EEF1EA;align-self:flex-start;border:1px solid #DCE3D6;border-bottom-left-radius:6px}
+.agentchip{font-size:12px;background:var(--sage);color:#fff;border-radius:999px;padding:2px 10px}
+.row{display:flex;gap:10px;align-items:center}.row .spacer{flex:1}
+.drawer{display:none;border-top:1px solid var(--line);padding-top:14px;font-size:15px;color:var(--muted)}
+.drawer.open{display:block}
+</style></head><body>
+<div class="app">
+ <aside class="side" aria-label="Aura">
+  <p class="logo">Aura</p><p class="tag">a quiet place, at your pace</p>
+  <nav id="sideNav"></nav><div class="spacer"></div>
+  <p class="crisis">In crisis, call or text <a href="tel:988">988</a> — free, confidential, 24/7. If you may act on thoughts of harming yourself, call 911.</p>
+ </aside>
+ <main><div class="wrap">
+  <!-- HOME -->
+  <section class="view active" id="view-home">
+   <div class="welcome"><h1>Welcome. Come as you are.</h1>
+   <p>You don't need to know what to say, or how to feel, before starting.</p>
+   <p class="disclosure">Aura's companion is an AI, not a person and not a therapist. Preview with simulated replies.</p></div>
+   <div class="chat" id="chat" aria-live="polite"></div>
+   <div class="starters" id="starters"></div>
+   <form class="composer" id="composer">
+    <textarea id="input" rows="1" placeholder="Say whatever is here…" aria-label="Message Aura"></textarea>
+    <button type="button" class="iconbtn" id="mic" aria-label="Speak instead of typing" title="Voice">🎙</button>
+    <button class="send" type="submit">Send</button>
+   </form>
+   <p class="disclosure" style="margin-top:12px">In crisis, call or text <a href="tel:988"><strong>988</strong></a> any time.</p>
+  </section>
+  <!-- JOURNAL -->
+  <section class="view" id="view-journal"><div class="welcome"><h1>Journal</h1><p>Yours alone. No one reads this but you.</p></div>
+   <div class="card"><textarea class="field" id="journalText" rows="4" placeholder="Write what today held…"></textarea>
+   <button class="btn" id="journalSave">Save entry</button> <span class="muted" id="journalNote"></span></div>
+   <div id="journalList"></div></section>
+  <!-- MEMORIES -->
+  <section class="view" id="view-memories"><div class="welcome"><h1>Memories</h1><p>The person you love, remembered your way.</p></div>
+   <div class="card"><h2>About them</h2>
+   <input class="field" id="memName" placeholder="Their name"><input class="field" placeholder="Relationship (e.g. my mom)">
+   <input class="field" placeholder="What Aura should remember">
+   <button class="btn" id="memSave">Save</button> <span class="muted" id="memNote"></span></div>
+   <div class="card"><h2>Memory log</h2><p class="muted">Stories, dates, small moments — kept here, shared with no one.</p>
+   <input class="field" placeholder="A memory title"><textarea class="field" rows="3" placeholder="Tell it how you remember it…"></textarea>
+   <button class="btn ghost">Add memory</button></div></section>
+  <!-- WALL -->
+  <section class="view" id="view-wall"><div class="welcome"><h1>Remembrance Wall</h1><p>Names held gently, together.</p></div>
+   <div class="card"><p class="serif" style="font-size:20px">“For Mom — your laugh still finds me in the kitchen.”</p><p class="muted">— a fellow mourner · simulated preview post</p>
+   <button class="btn ghost">🤍 Hold space</button> <button class="btn ghost">Report</button> <button class="btn ghost">Block author</button></div>
+   <div class="card"><textarea class="field" rows="3" placeholder="Leave a remembrance…"></textarea><button class="btn">Post to the wall</button></div></section>
+  <!-- RESOURCES -->
+  <section class="view" id="view-resources"><div class="welcome"><h1>Resources</h1><p>Real people, when you want them.</p></div>
+   <div class="card"><h2>988 Suicide &amp; Crisis Lifeline</h2><p class="muted">Call or text <a href="tel:988"><strong>988</strong></a> — free, confidential, 24/7.</p></div>
+   <div class="card"><h2>Crisis Text Line</h2><p class="muted">Text HOME to 741741 to reach a live counselor.</p></div>
+   <div class="card"><h2>Grief support</h2><p class="muted">GriefShare groups and the Dougy Center for grieving children and families — verified resources carried over from the live app.</p></div></section>
+  <!-- PROFILE -->
+  <section class="view" id="view-profile"><div class="welcome"><h1>Profile &amp; Settings</h1><p>Your space, your choices.</p></div>
+   <div class="card"><h2>Account</h2><p class="muted">Signed in as guest (preview). Journal and memories stay on this device in local mode.</p>
+   <button class="btn ghost">Sign out</button></div>
+   <div class="card"><h2>Your data</h2><p class="muted">Delete your journal, memories, wall posts, and account. This cannot be undone.</p>
+   <button class="btn ghost">Delete my account…</button></div></section>
+ </div>
+ <nav class="tabs" id="tabNav" aria-label="Aura"></nav>
+ </main>
+</div>
+
+<!-- Discreet Builder entry. This dot (and Ctrl+Shift+B) is an entry point only, NEVER security.
+     Production authorization is server-side, invitation-only, checked per request. -->
+<button id="dot" aria-label="Developer access" title=""></button>
+
+<div class="overlay" id="gate"><div class="panel" role="dialog" aria-label="Builder invitation">
+ <h2 class="serif">Aura Builder</h2><p class="muted">Invitation-only developer helper. Ordinary Aura accounts cannot enter.
+ Demo code: <strong>AURA-DEMO</strong> (mock gate — real authorization is server-side).</p>
+ <input class="field" id="invite" placeholder="Invitation code" autocomplete="off">
+ <p class="err" id="gateErr"></p>
+ <div class="row"><button class="btn ghost" id="gateClose">Back to Aura</button><div class="spacer"></div>
+ <button class="btn" id="gateGo">Enter Builder</button></div>
+</div></div>
+
+<div class="overlay" id="helper"><div class="panel" role="dialog" aria-label="Aura Builder helper" style="max-width:640px;height:92dvh">
+ <div class="row"><h2 class="serif">Builder</h2><span class="agentchip" id="modeChip">Learn mode</span><div class="spacer"></div>
+ <button class="btn ghost" id="modeToggle">Switch to Pro</button>
+ <button class="btn ghost" id="drawerToggle">Project</button>
+ <button class="btn ghost" id="helperClose">Close</button></div>
+ <p class="muted" style="margin:4px 0">Your developer partner, quietly here. Separate from Companion — no grief memories enter this space.</p>
+ <div class="bchat" id="bchat" aria-live="polite"></div>
+ <div class="starters" id="bstarters"></div>
+ <form class="composer" id="bform"><textarea id="binput" rows="1" placeholder="Ask Builder anything…" aria-label="Message Aura Builder"></textarea>
+ <button class="send" type="submit">Send</button></form>
+ <div class="drawer" id="drawer"><strong>Context (on demand):</strong> current project · files · agent activity · approvals · history.
+ <div id="audit" style="margin-top:8px"></div></div>
+</div></div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const VIEWS=[["home","Home"],["journal","Journal"],["memories","Memories"],["wall","Wall"],["resources","Resources"],["profile","Profile"]];
+function nav(el){VIEWS.forEach(([id,label])=>{const b=document.createElement("button");b.textContent=label;b.className="navbtn"+(id==="home"?" active":"");b.dataset.view=id;b.onclick=()=>show(id);el.appendChild(b);});}
+nav($("sideNav"));nav($("tabNav"));
+function show(id){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+id));
+ document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===id));window.scrollTo(0,0);}
+/* Companion conversation (simulated preview; live app keeps its real brain + crisis checks) */
+function auraSay(text){const d=document.createElement("div");d.className="msg aura";
+ d.innerHTML='<span class="who">Aura</span><span class="body"></span><span class="meta">SIMULATED preview reply</span>';
+ d.querySelector(".body").textContent=text;$("chat").appendChild(d);$("chat").scrollTop=$("chat").scrollHeight;}
+function meSay(text){const d=document.createElement("div");d.className="msg me";d.textContent=text;
+ $("chat").appendChild(d);$("chat").scrollTop=$("chat").scrollHeight;}
+const CRISIS=/suicid|kill myself|end my life|hurt myself|self[- ]harm/i;
+function reply(text){
+ if(CRISIS.test(text))return "I'm really glad you told me. You don't have to carry this alone — please call or text 988 any time, day or night, to talk with a trained counselor. If you might act on these feelings, please call 911. I'm here with you too.";
+ if(/heavy|hard|tired/i.test(text))return "That sounds like a lot to carry today. We can go slowly. What's the heaviest part right now?";
+ if(/miss/i.test(text))return "Missing them makes sense — love doesn't stop. Would you like to tell me one small thing about them?";
+ if(/don'?t know/i.test(text))return "That's completely okay. We can just sit here a moment. No words required.";
+ return "I'm here, and I'm listening. Take whatever time you need — what's sitting closest to your heart right now?";}
+function send(text){if(!text.trim())return;meSay(text);setTimeout(()=>auraSay(reply(text)),400);}
+$("composer").addEventListener("submit",e=>{e.preventDefault();const v=$("input").value;$("input").value="";send(v);});
+["Today feels heavy","I miss them","I don't know what to say","A small comforting thought, please"]
+ .forEach(s=>{const b=document.createElement("button");b.className="chip";b.textContent=s;b.onclick=()=>send(s);$("starters").appendChild(b);});
+auraSay("Hello. I'm Aura. There's no right way to be here — grief has no schedule, and neither do we. What's today been like for you?");
+/* voice (browser recognition where available) */
+$("mic").onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){auraSay("Voice isn't available in this browser, but typing works just as well. I'm listening either way.");return;}
+ const r=new SR();r.lang="en-US";r.onresult=e=>{$("input").value=e.results[0][0].transcript;};r.start();};
+/* journal + memories (preview-local) */
+$("journalSave").onclick=()=>{const v=$("journalText").value.trim();if(!v)return;
+ const d=document.createElement("div");d.className="card entry";
+ d.innerHTML="<time></time><p></p>";d.querySelector("time").textContent=new Date().toLocaleDateString();
+ d.querySelector("p").textContent=v;$("journalList").prepend(d);$("journalText").value="";
+ $("journalNote").textContent="Saved on this device (preview).";};
+$("memSave").onclick=()=>{$("memNote").textContent=$("memName").value.trim()?"Saved (preview). Aura will remember them with you.":"Add their name first.";};
+/* Hidden Builder: entry is not authorization. Ordinary users get nothing without the gate;
+   production checks invitation + entitlement server-side on every request. */
+let builderUnlocked=false,mode="Learn",greeted=false;
+const auditLog=[];function audit(s){auditLog.push(new Date().toLocaleTimeString()+" — "+s);
+ $("audit").innerHTML=auditLog.map(a=>"<div></div>").join("");
+ [...$("audit").children].forEach((el,i)=>el.textContent=auditLog[i]);}
+function openGate(){$("gate").classList.add("open");$("invite").focus();}
+$("dot").onclick=openGate;
+document.addEventListener("keydown",e=>{if(e.ctrlKey&&e.shiftKey&&(e.key==="B"||e.key==="b")){e.preventDefault();openGate();}});
+$("gateClose").onclick=()=>$("gate").classList.remove("open");
+$("gateGo").onclick=()=>{if($("invite").value.trim().toUpperCase()!=="AURA-DEMO"){
+  $("gateErr").textContent="That invitation was not accepted.";audit("Builder gate: invitation rejected (mock)");return;}
+ builderUnlocked=true;$("gate").classList.remove("open");$("helper").classList.add("open");
+ audit("Builder opened (mock gate)");
+ if(!greeted){greeted=true;builderSay("Orchestrator","Hi, I'm Aura Builder — your developer partner, quietly here when you need me. Ask me to build, inspect, explain, fix, design, review, test, or deploy. The right specialist works behind this conversation; you just talk to me.");}
+ $("binput").focus();};
+$("helperClose").onclick=()=>$("helper").classList.remove("open");
+$("drawerToggle").onclick=()=>$("drawer").classList.toggle("open");
+$("modeToggle").onclick=()=>{mode=mode==="Learn"?"Pro":"Learn";
+ $("modeChip").textContent=mode+" mode";$("modeToggle").textContent="Switch to "+(mode==="Learn"?"Pro":"Learn");};
+function route(t){t=t.toLowerCase();
+ if(/secur|vulnerab|auth/.test(t))return "Security";
+ if(/test|coverage/.test(t))return "Testing";
+ if(/error|bug|fix|broken/.test(t))return "Debug";
+ if(/architect|design|structure|plan/.test(t))return "Architect";
+ if(/explain|learn|what is|how does/.test(t))return "Learning";
+ return "Coding";}
+function builderSay(agent,text){const d=document.createElement("div");d.className="msg builder";
+ d.innerHTML='<span class="agentchip"></span><br><span class="body"></span><span class="meta">SIMULATED demo reply · '+mode+' mode · no live model</span>';
+ d.querySelector(".agentchip").textContent=agent;d.querySelector(".body").textContent=text;
+ $("bchat").appendChild(d);$("bchat").scrollTop=$("bchat").scrollHeight;}
+function askBuilder(text){if(!builderUnlocked)return; /* ordinary users: no access */
+ const me=document.createElement("div");me.className="msg me";me.textContent=text;$("bchat").appendChild(me);
+ const agent=route(text);audit(agent+" routed: "+text.slice(0,60));
+ const sensitive=/deploy|delete|secret|publish|merge/i.test(text);
+ setTimeout(()=>{builderSay(agent,(mode==="Learn"
+   ?"Here's the idea in plain language first, then the steps: we'd break '"+text+"' into small, safe pieces, check each one, and only then move on. Want me to walk through the first piece together?"
+   :"Plan: inspect current state → propose change set → implement behind tests → verify → request approval for any sensitive step. Nothing deploys without your explicit approval."));
+  if(sensitive){builderSay("Orchestrator","That touches a sensitive operation, so I'm pausing for your approval before anything happens. (Demo: approval only records the decision.)");
+   audit("Approval requested (mock): "+text.slice(0,60));}},350);}
+$("bform").addEventListener("submit",e=>{e.preventDefault();const v=$("binput").value.trim();if(!v)return;$("binput").value="";askBuilder(v);});
+["Help me build a new application","Explain this code","Find and fix this error","Run a security review","Create tests","Help me deploy"]
+ .forEach(s=>{const b=document.createElement("button");b.className="chip";b.textContent=s;b.onclick=()=>askBuilder(s);$("bstarters").appendChild(b);});
+</script></body></html>
