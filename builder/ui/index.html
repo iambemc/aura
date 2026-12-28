@@ -120,7 +120,7 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
         <button id="modePro" type="button" aria-pressed="false">Pro</button>
       </div>
       <button class="iconbtn" id="drawerToggle" type="button" aria-expanded="false">Workspace</button>
-      <button class="iconbtn" id="helperClose" type="button" aria-label="Close Builder" style="margin-left:0">&#10005;</button>
+      <button class="iconbtn" id="helperClose" type="button" aria-label="Return to Aura Companion" style="margin-left:0">&#10005;</button>
     </div>
     <div class="h-body" id="helperBody">
       <div class="h-chat" id="builderLog" aria-live="polite"></div>
@@ -159,7 +159,17 @@ function renderDrawer(){
   $("approvalList").innerHTML=approvals.length?approvals.map(a=>"<li>"+a+"</li>").join(""):"<li>None pending</li>";
 }
 /* Companion demo replies (separate from Builder; no shared history or memory) */
+/* SCANISTA activation phrase: doorway, NOT a credential. Intercepted before
+   Companion send; never displayed/saved. Production: server-side auth +
+   entitlement check (GET /builder/me, fail closed). Preview mock: only if
+   demo gate already passed this session (in-memory; phrase alone = nothing). */
+let mockEntitled=false;
+const ACTIVATION_PHRASE="Scanista";
+function isActivation(t){return t.trim().replace(/\s+/g," ").replace(/[.!?]+$/,"").trim().toLowerCase()===ACTIVATION_PHRASE.toLowerCase();}
 $("companionForm").addEventListener("submit",e=>{e.preventDefault();const v=$("companionInput").value.trim();if(!v)return;$("companionInput").value="";
+  if(isActivation(v)){if(mockEntitled){$("helperOverlay").classList.add("open");logAudit("Builder opened via activation phrase (mock entitlement)");$("builderInput").focus();}
+    else{$("companionLog").insertAdjacentHTML("beforeend",'<div class="bubble aura">I&rsquo;m here with you. Take your time.<small>Simulated demo reply</small></div>');}
+    return;}
   $("companionLog").insertAdjacentHTML("beforeend",'<div class="bubble me"></div>');
   $("companionLog").lastElementChild.textContent=v;
   $("companionLog").insertAdjacentHTML("beforeend",'<div class="bubble aura">Thank you for trusting me with that. I&rsquo;m listening, at your pace.<small>Simulated demo reply</small></div>');});
@@ -173,7 +183,7 @@ document.addEventListener("keydown",e=>{
 $("gateCancel").addEventListener("click",()=>$("gateOverlay").classList.remove("open"));
 $("gateOpen").addEventListener("click",()=>{
   if($("inviteCode").value.trim().toUpperCase()!=="AURA-DEMO"){$("gateErr").textContent="That invitation code was not accepted. (Demo code: AURA-DEMO)";logAudit("Builder gate: invitation rejected (mock)");return;}
-  $("gateErr").textContent="";$("gateOverlay").classList.remove("open");$("helperOverlay").classList.add("open");
+  $("gateErr").textContent="";mockEntitled=true;$("gateOverlay").classList.remove("open");$("helperOverlay").classList.add("open");
   logAudit("Builder gate: mock invitation accepted — production checks entitlement server-side");
   if(!greeted){greeted=true;builderSay("Orchestrator","Hi, I'm Aura Builder — your developer partner, quietly here when you need me. Ask me to build, inspect, explain, fix, design, review, test, or deploy. The right specialist works behind this conversation; you just talk to me.");}
   $("builderInput").focus();

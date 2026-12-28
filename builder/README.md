@@ -59,3 +59,14 @@ shell; Builder is reached via a discreet dot or Ctrl+Shift+B, then a mock
 invitation gate (demo code `AURA-DEMO`; entry is never security —
 authorization stays server-side), then a chat-first helper with the six
 agents behind the conversation and a contextual workspace drawer.
+
+## SCANISTA activation phrase
+Typing or speaking **Scanista** in Companion is intercepted before the
+Companion send path (never sent to the Companion AI, never saved to
+history/journal/memory) and triggers a server-side auth + entitlement
+check (`GET /builder/me`, re-read per request, fail closed). The phrase
+is a doorway, **not a credential** — alone it opens nothing; unauthorized
+users stay in Companion with a generic response. Owner-configurable
+(`src/activation.mjs`, default "Scanista"). Preview mock: authorized only
+after the demo invitation gate passes in-session. Return via
+"Return to Aura"; both conversations preserved separately.

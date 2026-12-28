@@ -61,3 +61,11 @@ invitation gate; chat-first helper; six agents behind the conversation;
 contextual drawer for project/files/activity/approvals/audit; Learn/Pro
 toggle inside helper; inline approvals. Backend/security untouched.
 Not deployed; production and memory logging untouched.
+
+## SCANISTA activation phrase (Dec 27, 2026)
+Implemented `src/activation.mjs` + `tests/activation.test.mjs` (10 tests);
+integrated into companion-redesign preview (text + voice transcript) and
+builder ui (text). Phrase intercepted pre-send, never saved, server-side
+entitlement check required, fail closed, generic unauthorized response,
+discreet return preserving both histories. Suite: 56 pass, 0 fail.
+Emulator/live still NOT RUN. Branch only; not deployed.

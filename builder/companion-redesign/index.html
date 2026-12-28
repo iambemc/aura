@@ -137,7 +137,7 @@ main{flex:1;min-width:0;display:flex;flex-direction:column}
  <div class="row"><h2 class="serif">Builder</h2><span class="agentchip" id="modeChip">Learn mode</span><div class="spacer"></div>
  <button class="btn ghost" id="modeToggle">Switch to Pro</button>
  <button class="btn ghost" id="drawerToggle">Project</button>
- <button class="btn ghost" id="helperClose">Close</button></div>
+ <button class="btn ghost" id="helperClose">Return to Aura</button></div>
  <p class="muted" style="margin:4px 0">Your developer partner, quietly here. Separate from Companion — no grief memories enter this space.</p>
  <div class="bchat" id="bchat" aria-live="polite"></div>
  <div class="starters" id="bstarters"></div>
@@ -168,7 +168,25 @@ function reply(text){
  if(/miss/i.test(text))return "Missing them makes sense — love doesn't stop. Would you like to tell me one small thing about them?";
  if(/don'?t know/i.test(text))return "That's completely okay. We can just sit here a moment. No words required.";
  return "I'm here, and I'm listening. Take whatever time you need — what's sitting closest to your heart right now?";}
-function send(text){if(!text.trim())return;meSay(text);setTimeout(()=>auraSay(reply(text)),400);}
+/* SCANISTA activation phrase: discreet doorway, NOT a credential.
+   Intercepted before the Companion send path — never sent to the Companion
+   AI, never saved to history/journal/memory. Production triggers a
+   server-side auth + entitlement check (Builder worker GET /builder/me,
+   re-read per request, fail closed). Preview mock: authorized only if the
+   demo invitation gate was already passed this session (in-memory flag,
+   never local storage); phrase alone opens nothing. */
+let builderUnlocked=false,greeted=false,mode="Learn";
+const ACTIVATION_PHRASE="Scanista"; /* owner-configurable in production */
+function isActivation(t){return typeof t==="string"&&t.trim().replace(/\s+/g," ").replace(/[.!?]+$/,"").trim().toLowerCase()===ACTIVATION_PHRASE.toLowerCase();}
+async function mockEntitlementCheck(){return builderUnlocked===true;} /* MOCK — real check is server-side */
+async function tryActivate(source){let ok=false;try{ok=await mockEntitlementCheck();}catch(e){ok=false;}
+ if(ok){$("helper").classList.add("open");audit("Builder opened via activation phrase ("+source+", mock entitlement)");
+  if(!greeted){greeted=true;builderSay("Orchestrator","Hi, I'm Aura Builder — your developer partner, quietly here when you need me.");}
+  $("binput").focus();}
+ else{auraSay("I'm here with you. Take your time — what's on your heart right now?");}/* generic, no Builder exposure */}
+function send(text,source){if(!text.trim())return;
+ if(isActivation(text)){tryActivate(source||"text");return;}/* phrase never displayed/saved */
+ meSay(text);setTimeout(()=>auraSay(reply(text)),400);}
 $("composer").addEventListener("submit",e=>{e.preventDefault();const v=$("input").value;$("input").value="";send(v);});
 ["Today feels heavy","I miss them","I don't know what to say","A small comforting thought, please"]
  .forEach(s=>{const b=document.createElement("button");b.className="chip";b.textContent=s;b.onclick=()=>send(s);$("starters").appendChild(b);});
@@ -176,7 +194,7 @@ auraSay("Hello. I'm Aura. There's no right way to be here — grief has no sched
 /* voice (browser recognition where available) */
 $("mic").onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!SR){auraSay("Voice isn't available in this browser, but typing works just as well. I'm listening either way.");return;}
- const r=new SR();r.lang="en-US";r.onresult=e=>{$("input").value=e.results[0][0].transcript;};r.start();};
+ const r=new SR();r.lang="en-US";r.onresult=e=>{send(e.results[0][0].transcript,"voice");};r.start();};
 /* journal + memories (preview-local) */
 $("journalSave").onclick=()=>{const v=$("journalText").value.trim();if(!v)return;
  const d=document.createElement("div");d.className="card entry";
@@ -186,7 +204,7 @@ $("journalSave").onclick=()=>{const v=$("journalText").value.trim();if(!v)return
 $("memSave").onclick=()=>{$("memNote").textContent=$("memName").value.trim()?"Saved (preview). Aura will remember them with you.":"Add their name first.";};
 /* Hidden Builder: entry is not authorization. Ordinary users get nothing without the gate;
    production checks invitation + entitlement server-side on every request. */
-let builderUnlocked=false,mode="Learn",greeted=false;
+mode="Learn";
 const auditLog=[];function audit(s){auditLog.push(new Date().toLocaleTimeString()+" — "+s);
  $("audit").innerHTML=auditLog.map(a=>"<div></div>").join("");
  [...$("audit").children].forEach((el,i)=>el.textContent=auditLog[i]);}
