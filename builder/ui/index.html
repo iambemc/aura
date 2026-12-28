@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aura — Offline Demo</title>
-<meta name="description" content="Aura Companion demo shell with hidden, invitation-only Aura Builder developer helper. Mock data, simulated replies, no network.">
+<title>Aura</title>
+<meta name="description" content="Aura Companion — a gentle space for grief, at your pace.">
 <style>
 :root{--navy:#14213d;--ink:#1d2a3a;--muted:#66788c;--sky:#e8f2fb;--cloud:#fff;--yellow:#FFD60A;--line:#dbe7f3;--ok:#137547;--warn:#9a6700;--danger:#b42318;--radius:18px;--shadow:0 18px 50px rgba(20,33,61,.18)}
 *{box-sizing:border-box}body{margin:0;font-family:ui-sans-system,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:radial-gradient(800px 400px at 85% -60px,rgba(255,214,10,.30),transparent 60%),linear-gradient(180deg,#cfe7fb,#eef6fd 45%,#f7fafd);min-height:100dvh}
@@ -13,7 +13,7 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 .shell{max-width:760px;margin:0 auto;padding:28px 18px 90px}
 .top{display:flex;align-items:center;gap:12px}.heart{width:46px;height:46px;border-radius:50%;background:var(--navy);color:var(--yellow);display:grid;place-items:center;font-size:22px}
 .top h1{margin:0;font-size:26px;color:var(--navy)}.top p{margin:2px 0 0;color:var(--muted);font-size:14px}
-.demo-tag{margin-left:auto;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:12px;color:var(--muted)}
+.status-tag{margin-left:auto;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:12px;color:var(--muted)}
 .card{background:var(--cloud);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 8px 28px rgba(20,33,61,.08);padding:20px;margin-top:20px}
 .card h2{margin:0 0 6px;font-size:19px;color:var(--navy)}.card p{margin:0;color:var(--muted);line-height:1.55}
 .chatlog{display:flex;flex-direction:column;gap:10px;margin-top:16px}
@@ -70,18 +70,18 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 </style>
 </head>
 <body>
-<!-- DEFAULT EXPERIENCE: Aura Companion shell (mock demo). No developer tools visible. -->
-<main class="shell" aria-label="Aura Companion demo">
+<!-- DEFAULT EXPERIENCE: Aura Companion shell. No developer tools visible. -->
+<main class="shell" aria-label="Aura Companion">
   <div class="top">
     <div class="heart" aria-hidden="true">&#10084;</div>
     <div><h1>Aura</h1><p>A gentle space for grief, at your pace.</p></div>
-    <span class="demo-tag">Offline demo &middot; mock data</span>
+    <span class="status-tag" id="companionStatus">Offline fallback &middot; simulated replies</span>
   </div>
   <section class="card">
     <h2>Welcome back</h2>
-    <p>Aura companion &mdash; an AI, not a person and not a therapist. This is a demo shell: nothing here is saved or sent anywhere.</p>
+    <p id="companionIntro">Aura companion &mdash; an AI, not a person and not a therapist.</p>
     <div class="chatlog" id="companionLog" aria-live="polite">
-      <div class="bubble aura">I&rsquo;m here with you. Would you like to talk, write in your journal, or just sit quietly for a moment?<small>Simulated demo reply</small></div>
+      <div class="bubble aura">I&rsquo;m here with you. Would you like to talk, write in your journal, or just sit quietly for a moment?<small>SIMULATED offline fallback reply</small></div>
     </div>
     <form class="composer" id="companionForm">
       <input id="companionInput" type="text" placeholder="Share whatever is on your heart&hellip;" aria-label="Message Aura Companion" autocomplete="off">
@@ -95,17 +95,16 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
      Real authorization is server-side: invitation + entitlement checked on every Builder request. -->
 <button id="entryDot" type="button" aria-label="Developer access" title="Developer access"></button>
 
-<!-- Invitation / authorization gate (mock) -->
+<!-- Authorization check (server-side; fail closed). No credential is
+     entered or hardcoded here. -->
 <div class="overlay" id="gateOverlay" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
   <div class="gate">
-    <h2 id="gateTitle">Aura Builder</h2>
-    <p>Invitation-only developer helper. In production, access is authorized server-side on every request &mdash; the hidden entry point is not security. This offline demo uses a mock gate.</p>
-    <p>Demo invitation code: <strong>AURA-DEMO</strong></p>
-    <input id="inviteCode" type="text" placeholder="Invitation code" aria-label="Invitation code" autocomplete="off">
+    <h2 id="gateTitle">Authorization</h2>
+    <p id="gateMsg">Checking authorization&hellip;</p>
     <p class="err" id="gateErr" aria-live="polite"></p>
     <div class="row">
-      <button class="btn ghost" id="gateCancel" type="button">Cancel</button>
-      <button class="btn yellow" id="gateOpen" type="button">Open Builder</button>
+      <button class="btn ghost" id="gateCancel" type="button">Back to Aura</button>
+      <button class="btn yellow" id="gateOpen" type="button">Check again</button>
     </div>
   </div>
 </div>
@@ -114,7 +113,7 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 <div class="overlay" id="helperOverlay" role="dialog" aria-modal="true" aria-label="Aura Builder developer helper">
   <div class="helper">
     <div class="h-head">
-      <div><h2>Aura Builder</h2><div class="sub">Your AI developer partner &middot; simulated demo</div></div>
+      <div><h2>Aura Builder</h2><div class="sub" id="builderStatus">Your AI developer partner</div></div>
       <div class="mode" role="group" aria-label="Guidance mode">
         <button id="modeLearn" type="button" aria-pressed="true">Learn</button>
         <button id="modePro" type="button" aria-pressed="false">Pro</button>
@@ -128,9 +127,9 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
     </div>
     <div class="drawer" id="drawer" aria-label="Contextual workspace">
       <h3>Current project</h3>
-      <ul><li><strong>demo-app</strong> &mdash; mock project, status: in development</li></ul>
+      <ul><li>No project loaded. Projects load from the Builder service only after server authorization.</li></ul>
       <h3>Files &amp; code</h3>
-      <ul><li><code>src/index.js</code></li><li><code>src/api.js</code></li><li><code>tests/app.test.js</code></li><li><code>README.md</code></li></ul>
+      <ul><li>Loaded from the Builder service after authorization; nothing is shown in the offline fallback.</li></ul>
       <h3>Agent activity</h3>
       <ul id="activityList"><li>Orchestrator ready &mdash; six agents behind the conversation</li></ul>
       <h3>Approvals</h3>
@@ -150,44 +149,129 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
+/* Runtime configuration. Empty placeholders by default: no network calls,
+   Companion uses a clearly labeled offline fallback and Builder fails
+   closed. A host app may inject window.AURA_CONFIG before this script
+   (companionProxyUrl / builderWorkerUrl are base URLs; getIdToken is an
+   async function returning the current Firebase ID token or null).
+   No credential of any kind is hardcoded in this file. */
+const AURA_CONFIG=Object.assign({companionProxyUrl:"",builderWorkerUrl:"",getIdToken:null},window.AURA_CONFIG||{});
+const companionHistory=[],builderHistory=[]; /* separate histories, never merged */
+async function getIdToken(){try{
+ if(typeof AURA_CONFIG.getIdToken==="function")return await AURA_CONFIG.getIdToken();
+ if(window.AuraAuth&&typeof window.AuraAuth.getIdToken==="function")return await window.AuraAuth.getIdToken();
+ const u=window.firebase&&window.firebase.auth&&window.firebase.auth().currentUser;
+ if(u&&typeof u.getIdToken==="function")return await u.getIdToken();}catch(e){}return null;}
+async function authHeaders(){const h={"Content-Type":"application/json"};
+ const t=await getIdToken();if(t)h.Authorization="Bearer "+t;return h;}
+/* Authorization check: the activation phrase / discreet entry is only a
+   doorway. Access is decided server-side by the Builder worker
+   (GET /builder/me re-reads the entitlement record per request).
+   No config, offline, error, or non-Builder role => fail closed. */
+async function checkBuilderAuthorization(){
+ const base=String(AURA_CONFIG.builderWorkerUrl||"").replace(/\/+$/,"");
+ if(!base||navigator.onLine===false)
+  return{authorized:false,role:null,reason:"authorization-unavailable"};
+ try{const res=await fetch(base+"/builder/me",{headers:await authHeaders()});
+  if(!res.ok)return{authorized:false,role:null,reason:"authorization-unavailable"};
+  const body=await res.json().catch(()=>({}));
+  const ok=["OWNER","BUILDER_MEMBER"].includes(body&&body.role);
+  return{authorized:ok,role:ok?body.role:null,
+   reason:ok?"entitled":"authorization-unavailable"};
+ }catch(e){return{authorized:false,role:null,reason:"authorization-unavailable"};}}
+function companionBase(){return String(AURA_CONFIG.companionProxyUrl||"").replace(/\/+$/,"");}
+function builderBase(){return String(AURA_CONFIG.builderWorkerUrl||"").replace(/\/+$/,"");}
+
 let mode="learn", greeted=false;
 const audit=[], activity=[], approvals=[];
 function logAudit(text){audit.push(new Date().toLocaleTimeString()+" — "+text);renderDrawer();}
 function renderDrawer(){
-  $("auditList").innerHTML=audit.length?audit.map(a=>"<li>"+a+"</li>").join(""):"<li>No actions yet</li>";
-  $("activityList").innerHTML=activity.length?activity.map(a=>"<li>"+a+"</li>").join(""):"<li>Orchestrator ready — six agents behind the conversation</li>";
-  $("approvalList").innerHTML=approvals.length?approvals.map(a=>"<li>"+a+"</li>").join(""):"<li>None pending</li>";
+  const fill=(id,items,empty)=>{const el=$(id);el.innerHTML="";
+   (items.length?items:[empty]).forEach(t=>{const li=document.createElement("li");
+    li.textContent=t;el.appendChild(li);});};
+  fill("auditList",audit,"No actions yet");
+  fill("activityList",activity,"Orchestrator ready — six agents behind the conversation");
+  fill("approvalList",approvals,"None pending");
 }
-/* Companion demo replies (separate from Builder; no shared history or memory) */
+/* Companion chat (separate from Builder; no shared history or memory).
+   Wired to the Companion proxy contract when companionProxyUrl is
+   configured (POST {base}/chat {message, history} -> {text|reply|...},
+   Bearer ID token if available). Empty config = clearly labeled offline
+   fallback with simulated replies. Crisis logic runs first, on-device,
+   so 988 never depends on the network. */
 /* SCANISTA activation phrase: doorway, NOT a credential. Intercepted before
-   Companion send; never displayed/saved. Production: server-side auth +
-   entitlement check (GET /builder/me, fail closed). Preview mock: only if
-   demo gate already passed this session (in-memory; phrase alone = nothing). */
-let mockEntitled=false;
+   the Companion send path; never displayed, never sent to the Companion
+   AI, never saved. Triggers checkBuilderAuthorization() (Builder worker
+   GET /builder/me with the ID token if available). Unauthorized / offline /
+   unconfigured: fail closed, stay in Companion, generic message, no
+   Builder exposure. */
+let builderAuthorized=false;
 const ACTIVATION_PHRASE="Scanista";
-function isActivation(t){return t.trim().replace(/\s+/g," ").replace(/[.!?]+$/,"").trim().toLowerCase()===ACTIVATION_PHRASE.toLowerCase();}
-$("companionForm").addEventListener("submit",e=>{e.preventDefault();const v=$("companionInput").value.trim();if(!v)return;$("companionInput").value="";
-  if(isActivation(v)){if(mockEntitled){$("helperOverlay").classList.add("open");logAudit("Builder opened via activation phrase (mock entitlement)");$("builderInput").focus();}
-    else{$("companionLog").insertAdjacentHTML("beforeend",'<div class="bubble aura">I&rsquo;m here with you. Take your time.<small>Simulated demo reply</small></div>');}
-    return;}
-  $("companionLog").insertAdjacentHTML("beforeend",'<div class="bubble me"></div>');
-  $("companionLog").lastElementChild.textContent=v;
-  $("companionLog").insertAdjacentHTML("beforeend",'<div class="bubble aura">Thank you for trusting me with that. I&rsquo;m listening, at your pace.<small>Simulated demo reply</small></div>');});
-/* Hidden entry: dot or Ctrl+Shift+B. Entry is not authorization. */
-function openGate(){$("gateOverlay").classList.add("open");$("inviteCode").focus();}
+const CRISIS=/suicid|kill myself|end my life|hurt myself|self[- ]harm/i;
+function isActivation(t){return typeof t==="string"&&t.trim().replace(/\s+/g," ").replace(/[.!?]+$/,"").trim().toLowerCase()===ACTIVATION_PHRASE.toLowerCase();}
+function companionMeta(){return companionBase()?"Aura Companion":"SIMULATED offline fallback reply · nothing sent";}
+function companionSay(text,meta){const d=document.createElement("div");
+ d.className="bubble aura";d.textContent=text;
+ const s=document.createElement("small");s.textContent=meta||companionMeta();
+ d.appendChild(s);$("companionLog").appendChild(d);
+ d.scrollIntoView({block:"nearest"});}
+function openBuilder(source){builderAuthorized=true;
+ $("gateOverlay").classList.remove("open");$("helperOverlay").classList.add("open");
+ $("builderStatus").textContent="Your AI developer partner · "+
+  (builderBase()?"connected to the Builder service":"Builder service unavailable");
+ logAudit("Builder opened via "+source+" (server authorization)");
+ if(!greeted){greeted=true;builderSay("Orchestrator",
+  "Hi, I'm Aura Builder — your developer partner, quietly here when you need me. Ask me to build, inspect, explain, fix, design, review, test, or deploy. The right specialist works behind this conversation; you just talk to me.",
+  "Local greeting · not a model reply");}
+ $("builderInput").focus();}
+async function tryActivate(source){const r=await checkBuilderAuthorization();
+ if(r.authorized){openBuilder("activation phrase ("+source+")");}
+ else{companionSay("I'm here with you. Take your time — what's on your heart right now?");}}
+$("companionStatus").textContent=companionBase()?"Companion service connected":"Offline fallback · simulated replies";
+$("companionIntro").textContent="Aura companion — an AI, not a person and not a therapist. "+
+ (companionBase()?"":"Offline fallback: simulated replies, nothing here is saved or sent anywhere.");
+$("companionForm").addEventListener("submit",async e=>{e.preventDefault();
+ const v=$("companionInput").value.trim();if(!v)return;$("companionInput").value="";
+ if(isActivation(v)){await tryActivate("text");return;}/* phrase never displayed/saved */
+ const me=document.createElement("div");me.className="bubble me";me.textContent=v;
+ $("companionLog").appendChild(me);
+ if(CRISIS.test(v)){const r="I'm really glad you told me. You don't have to carry this alone — please call or text 988 any time, day or night, to talk with a trained counselor. If you might act on these feelings, please call 911. I'm here with you too.";
+  companionHistory.push({role:"user",content:v},{role:"assistant",content:r});
+  companionSay(r,"Crisis resources · call or text 988 any time");return;}
+ const history=companionHistory.slice(-20);
+ companionHistory.push({role:"user",content:v});
+ const base=companionBase();
+ if(!base){const r="Thank you for trusting me with that. I'm listening, at your pace.";
+  companionHistory.push({role:"assistant",content:r});
+  companionSay(r,"SIMULATED offline fallback reply · nothing sent");return;}
+ try{const url=base.endsWith("/chat")?base:base+"/chat";
+  const res=await fetch(url,{method:"POST",headers:await authHeaders(),
+   body:JSON.stringify({message:v,history:history})});
+  if(!res.ok)throw new Error("companion unavailable");
+  const body=await res.json().catch(()=>null);
+  const r=body&&(body.text||body.reply||body.message||body.response||body.content);
+  if(!r)throw new Error("companion unavailable");
+  companionHistory.push({role:"assistant",content:String(r)});
+  companionSay(String(r),"Aura Companion");
+ }catch(err){const r="Thank you for trusting me with that. I'm listening, at your pace.";
+  companionHistory.push({role:"assistant",content:r});
+  companionSay(r,"SIMULATED offline fallback reply · Companion service unavailable");}});
+/* Hidden entry: dot or Ctrl+Shift+B. Entry is not authorization; it only
+   triggers the same server-side check. Fail closed with an
+   authorization-unavailable state, staying in Companion. */
+async function openGate(){$("gateOverlay").classList.add("open");
+ $("gateMsg").textContent="Checking authorization…";$("gateErr").textContent="";
+ const r=await checkBuilderAuthorization();
+ if(r.authorized){openBuilder("discreet entry");return;}
+ $("gateMsg").textContent="Authorization unavailable. You're still in Aura — nothing has changed.";
+ logAudit("Authorization check: unavailable (fail closed)");}
 $("entryDot").addEventListener("click",openGate);
 document.addEventListener("keydown",e=>{
   if((e.ctrlKey||e.metaKey)&&e.shiftKey&&(e.key==="B"||e.key==="b")){e.preventDefault();openGate();}
   if(e.key==="Escape"){$("gateOverlay").classList.remove("open");$("helperOverlay").classList.remove("open");}
 });
 $("gateCancel").addEventListener("click",()=>$("gateOverlay").classList.remove("open"));
-$("gateOpen").addEventListener("click",()=>{
-  if($("inviteCode").value.trim().toUpperCase()!=="AURA-DEMO"){$("gateErr").textContent="That invitation code was not accepted. (Demo code: AURA-DEMO)";logAudit("Builder gate: invitation rejected (mock)");return;}
-  $("gateErr").textContent="";mockEntitled=true;$("gateOverlay").classList.remove("open");$("helperOverlay").classList.add("open");
-  logAudit("Builder gate: mock invitation accepted — production checks entitlement server-side");
-  if(!greeted){greeted=true;builderSay("Orchestrator","Hi, I'm Aura Builder — your developer partner, quietly here when you need me. Ask me to build, inspect, explain, fix, design, review, test, or deploy. The right specialist works behind this conversation; you just talk to me.");}
-  $("builderInput").focus();
-});
+$("gateOpen").addEventListener("click",openGate);
 $("helperClose").addEventListener("click",()=>{$("helperOverlay").classList.remove("open");logAudit("Builder helper closed — back to Companion");});
 $("drawerToggle").addEventListener("click",()=>{const d=$("drawer");const open=d.classList.toggle("open");$("drawerToggle").setAttribute("aria-expanded",String(open));});
 function setMode(m){mode=m;$("modeLearn").setAttribute("aria-pressed",String(m==="learn"));$("modePro").setAttribute("aria-pressed",String(m==="pro"));logAudit("Builder mode: "+m);}
@@ -204,30 +288,48 @@ function route(text){const t=text.toLowerCase();
   if(/architecture|design|structure|scale/.test(t))return["Architect","mapping components, data flow, and trade-offs"];
   if(/explain|learn|what is|how does|teach/.test(t))return["Learning","explaining in plain language, step by step"];
   return["Coding","planning the smallest working slice, then building it"];}
-function builderSay(agent,text){
+function builderSay(agent,text,meta){
   const div=document.createElement("div");div.className="msg builder";
-  div.innerHTML='<span class="agent-chip"></span><br><span class="body"></span><span class="meta">SIMULATED demo reply &middot; '+mode+" mode &middot; no live model</span>";
+  div.innerHTML='<span class="agent-chip"></span><br><span class="body"></span><span class="meta"></span>';
   div.querySelector(".agent-chip").textContent=agent+" agent";
   div.querySelector(".body").textContent=text;
+  div.querySelector(".meta").textContent=meta||("SIMULATED offline reply · "+mode+" mode · no live model");
   $("builderLog").appendChild(div);$("helperBody").scrollTop=$("helperBody").scrollHeight;}
 function approvalCard(action){
   const div=document.createElement("div");div.className="approval";
   div.innerHTML="<h3>Approval needed</h3><p></p><div class='row'><button class='btn yellow' type='button'>Approve</button><button class='btn ghost' type='button'>Decline</button></div>";
-  div.querySelector("p").textContent="Sensitive operation: "+action+". Nothing happens without your explicit approval. In this demo, approving only records the decision — nothing is deployed, deleted, or changed.";
+  div.querySelector("p").textContent="Sensitive operation: "+action+". Nothing happens without your explicit approval. Approving here only records the decision locally — nothing is deployed, deleted, or changed, and the server still requires its own approval check.";
   approvals.push(action+" — pending");renderDrawer();
   const [approve,decline]=div.querySelectorAll("button");
-  approve.addEventListener("click",()=>{div.querySelector("p").textContent="Approved (demo only — no real action taken).";approve.disabled=decline.disabled=true;logAudit("Approval granted (demo): "+action);});
+  approve.addEventListener("click",()=>{div.querySelector("p").textContent="Approved locally only — no real action taken.";approve.disabled=decline.disabled=true;logAudit("Approval granted (local record only): "+action);});
   decline.addEventListener("click",()=>{div.querySelector("p").textContent="Declined. Nothing was changed.";approve.disabled=decline.disabled=true;logAudit("Approval declined: "+action);});
   $("builderLog").appendChild(div);$("helperBody").scrollTop=$("helperBody").scrollHeight;}
-function askBuilder(text){
+async function askBuilder(text){
+  if(!builderAuthorized)return; /* ordinary users: no access */
   const me=document.createElement("div");me.className="msg me";me.textContent=text;$("builderLog").appendChild(me);
   const [agent,doing]=route(text);
   activity.push(agent+" agent — "+doing);logAudit("Routed to "+agent+" agent ("+mode+" mode)");
   const sensitive=/deploy|delete|secret|production|publish/i.test(text);
-  const reply=mode==="learn"
-    ? "Here's how I'd approach that, step by step: first we understand the goal in plain language, then we look at what already exists, make the smallest safe change, and check it works before moving on. I'll explain each step as we go — ask me to slow down anytime."
-    : "Plan: inspect current state, propose the minimal diff with file paths, implement behind existing authorization, run the test suite, and report evidence (commands, results, commit). Sensitive steps pause for your approval.";
-  setTimeout(()=>{builderSay(agent,reply);if(sensitive)approvalCard(text);},350);
+  const history=builderHistory.slice(-20);
+  builderHistory.push({role:"user",content:text});
+  const base=builderBase();
+  if(!base){builderSay("Orchestrator",
+    "Builder is unavailable right now, so I can't take that on. Nothing was sent anywhere.",
+    "SIMULATED offline state · authorization unavailable · fail-closed");
+   $("helperBody").scrollTop=$("helperBody").scrollHeight;return;}
+  try{const res=await fetch(base+"/builder/chat",{method:"POST",headers:await authHeaders(),
+    body:JSON.stringify({message:text,mode:mode,history:history,context:{}})});
+   if(!res.ok)throw new Error("builder unavailable");
+   const body=await res.json().catch(()=>null);
+   if(!body||!body.text)throw new Error("builder unavailable");
+   builderHistory.push({role:"assistant",content:String(body.text)});
+   builderSay(body.agent?String(body.agent):agent,String(body.text),
+    "Aura Builder · "+mode+" mode");
+  }catch(e){builderSay("Orchestrator",
+    "Builder is unavailable right now, so I can't take that on. Please try again later.",
+    "Local notice · fail-closed · no simulated answer substituted");
+   $("helperBody").scrollTop=$("helperBody").scrollHeight;return;}
+  if(sensitive)approvalCard(text);
   $("helperBody").scrollTop=$("helperBody").scrollHeight;}
 $("builderForm").addEventListener("submit",e=>{e.preventDefault();const v=$("builderInput").value.trim();if(!v)return;$("builderInput").value="";askBuilder(v);});
 renderDrawer();

@@ -8,7 +8,7 @@ Companion. **Not deployed. Phase 1 not authorized. Main untouched.**
 ## Run tests (offline, Node 20+, zero deps)
 ```bash
 cd builder
-node --test tests/builder-prep.test.mjs tests/review.test.mjs tests/continue.test.mjs
+npm test   # builder-prep + review + continue + activation + functional-backend
 node scripts/rehearse-owner-bootstrap.mjs
 ```
 Firestore emulator rules tests (require firebase-tools + Java, NOT run offline):
@@ -21,8 +21,11 @@ npm run test:emulator
 - `builder-worker.js` — Builder worker (all routes server-side gated)
 - `companion-worker-auth-patch.js` — prepared auth gate, NOT applied to live Companion
 - `src/` — auth, invitations, isolation, firestore-rest adapter, projects,
-  builder-chat, security, audit-store, owner-bootstrap, account-deletion
-- `ui/index.html` — standalone offline Builder interface demo (mock data)
+  builder-chat, agents (six agents + orchestrator), model-provider
+  (Gemini + labeled fake test double), security, audit-store,
+  owner-bootstrap, account-deletion
+- `ui/index.html` — Companion shell + hidden Builder helper (offline fallback by default)
+- `companion-redesign/index.html` — warm sanctuary redesign shell (same wiring)
 - `agents/`, `docs/`, `BUILDER_SYSTEM_PROMPT.md`, `firestore.rules.draft` (NOT published)
 - `IMPLEMENTATION-REPORT.md`, `REVISED-TECHNICAL-REVIEW.md`, `CONTINUE-DEVELOPMENT-REPORT.md`
 
@@ -49,16 +52,19 @@ npm run preview
 ```
 Then open **http://localhost:4173** in your browser. Stop with Ctrl+C.
 Port busy? `node serve.mjs 4174` then open http://localhost:4174.
-All data is local mock data; agent replies are labeled SIMULATED.
+With default (empty) configuration nothing is sent anywhere: Companion
+replies are labeled SIMULATED offline fallback and Builder authorization
+fails closed (see UI configuration below).
 
 ## UI direction correction (2026-12-27)
 Aura Builder is a **hidden, invitation-only conversational developer
 helper** inside the Aura experience — not a traditional dashboard. The
 dashboard UI is superseded. `ui/index.html` now opens on the Companion
-shell; Builder is reached via a discreet dot or Ctrl+Shift+B, then a mock
-invitation gate (demo code `AURA-DEMO`; entry is never security —
-authorization stays server-side), then a chat-first helper with the six
-agents behind the conversation and a contextual workspace drawer.
+shell; Builder is reached via a discreet dot or Ctrl+Shift+B (entry is
+never security), which triggers a server-side authorization check
+(`GET /builder/me`); only an entitled account sees the chat-first helper
+with the six agents behind the conversation and a contextual workspace
+drawer. Unconfigured/offline/unauthorized fails closed in Companion.
 
 ## SCANISTA activation phrase
 Typing or speaking **Scanista** in Companion is intercepted before the
@@ -67,6 +73,46 @@ history/journal/memory) and triggers a server-side auth + entitlement
 check (`GET /builder/me`, re-read per request, fail closed). The phrase
 is a doorway, **not a credential** — alone it opens nothing; unauthorized
 users stay in Companion with a generic response. Owner-configurable
-(`src/activation.mjs`, default "Scanista"). Preview mock: authorized only
-after the demo invitation gate passes in-session. Return via
+(`src/activation.mjs`, default "Scanista"). In the UI shells this is
+`checkBuilderAuthorization()`: configured Builder worker `GET /builder/me`
+with the ID token if available; offline/no config/error/non-Builder role
+fails closed with a generic Companion message. Return via
 "Return to Aura"; both conversations preserved separately.
+## UI configuration (both HTML shells)
+
+Both `ui/index.html` and `companion-redesign/index.html` read an optional
+host-injected `window.AURA_CONFIG` (set before the page script runs):
+
+```js
+window.AURA_CONFIG = {
+  companionProxyUrl: "", // base URL; POST {base}/chat {message, history}
+  builderWorkerUrl: "",  // base URL; GET {base}/builder/me, POST {base}/builder/chat
+  getIdToken: null       // async () => Firebase ID token | null
+};
+```
+
+Defaults are empty placeholders. With no configuration: Companion replies
+are a clearly labeled **SIMULATED offline fallback** (nothing is sent;
+crisis/988 handling still runs on-device first), and Builder
+**fails closed** — typing/speaking the activation phrase or using the
+discreet entry runs `checkBuilderAuthorization()` against the configured
+Builder worker's `GET /builder/me` (Bearer ID token if available); offline,
+unconfigured, error, or non-Builder role leaves the user in Companion with
+a generic message / "Authorization unavailable" state and no Builder
+exposure. There is **no demo credential** and no hardcoded code of any kind
+in the UI. The activation phrase is never displayed, stored, or sent to
+the Companion AI; Companion and Builder histories stay separate.
+
+## Developer harness note (local development only — not user-facing)
+
+There is no demo credential to type. To exercise the authorized Builder
+path locally, run your own stub Builder worker implementing
+`GET /builder/me` -> `{"role":"OWNER"}` and `POST /builder/chat` ->
+`{"text":"...","agent":"orchestrator"}`, then inject
+`window.AURA_CONFIG = { builderWorkerUrl: "http://localhost:<port>",
+companionProxyUrl: "", getIdToken: async () => "local-dev-token" }`
+from a local host page or a throwaway local copy of the HTML. Never ship
+the stub, a dev token, or a filled-in config in a user-facing build, and
+never commit real URLs/tokens as defaults — the shipped placeholders stay
+empty and fail closed.
+

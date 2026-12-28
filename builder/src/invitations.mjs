@@ -16,9 +16,12 @@ export class InviteError extends Error {
 }
 
 // store: { getInvite(hash), putInvite(hash, record), getEntitlement(uid), putEntitlement(uid, record) }
+export const MAX_INVITE_TTL_MS = 30 * 24 * 3600 * 1000;
 export async function createInvitation(store, { createdBy, role = ROLES.BUILDER_MEMBER, ttlMs = 7 * 24 * 3600 * 1000, now = Date.now() } = {}) {
   if (!Object.values(ROLES).includes(role) || role === ROLES.COMPANION_MEMBER)
     throw new InviteError('invite/bad-role', 'Invitations grant BUILDER_MEMBER or OWNER only', 400);
+  if (!Number.isFinite(ttlMs) || ttlMs <= 0 || ttlMs > MAX_INVITE_TTL_MS)
+    throw new InviteError('invite/bad-ttl', 'Invitation ttlMs must be within 30 days', 400);
   const token = b64url(crypto.getRandomValues(new Uint8Array(32)));
   const hash = await hashToken(token);
   const record = { tokenHash: hash, role, createdBy, createdAt: now, expiresAt: now + ttlMs,
@@ -36,7 +39,7 @@ export async function redeemInvitation(store, token, { uid, isAnonymous = false,
   if (!rec) throw new InviteError('invite/invalid', 'Invalid invitation');
   if (rec.status === 'revoked' || rec.revokedAt) throw new InviteError('invite/revoked', 'Invitation revoked');
   if (rec.status === 'redeemed' || rec.redeemedBy) throw new InviteError('invite/reused', 'Invitation already used');
-  if (now > rec.expiresAt) throw new InviteError('invite/expired', 'Invitation expired');
+  if (rec.status === 'expired' || now > rec.expiresAt) throw new InviteError('invite/expired', 'Invitation expired');
   // NOTE production: redeem + entitlement write must be one Firestore
   // transaction to close the double-redeem race. This logic-level version
   // is sequential; see docs/API-CONTRACTS.md.
@@ -54,6 +57,42 @@ export async function revokeInvitation(store, tokenHash, { now = Date.now() } = 
   rec.status = 'revoked'; rec.revokedAt = now;
   await store.putInvite(tokenHash, rec);
   return rec;
+}
+
+// Owner action: expire a pending invitation immediately (by token hash;
+// the raw token is never needed or stored).
+export async function expireInvitation(store, tokenHash, { now = Date.now() } = {}) {
+  const rec = await store.getInvite(tokenHash);
+  if (!rec) throw new InviteError('invite/invalid', 'Invalid invitation', 404);
+  if (rec.status === 'redeemed' || rec.redeemedBy)
+    throw new InviteError('invite/reused', 'Invitation already used', 409);
+  rec.status = 'expired'; rec.expiresAt = Math.min(rec.expiresAt, now);
+  await store.putInvite(tokenHash, rec);
+  return rec;
+}
+
+export function validateAllowedModes(allowedModes) {
+  if (allowedModes === undefined || allowedModes === null) return null;
+  if (!Array.isArray(allowedModes) || !allowedModes.length
+      || allowedModes.some((m) => !['learn', 'pro'].includes(m)))
+    throw new InviteError('entitlement/bad-modes', 'allowedModes must be a non-empty subset of [learn, pro]', 400);
+  return [...new Set(allowedModes)];
+}
+
+// Owner action: grant (or re-grant) an entitlement directly. Server-side
+// only; caller must have passed requireOwner. allowedModes optionally
+// restricts Learn/Pro server-side (null = both modes).
+export async function grantEntitlement(store, uid, { role = ROLES.BUILDER_MEMBER,
+  allowedModes, grantedBy, now = Date.now() } = {}) {
+  if (!uid || typeof uid !== 'string' || uid.length > 128)
+    throw new InviteError('entitlement/bad-uid', 'uid required', 400);
+  if (![ROLES.OWNER, ROLES.BUILDER_MEMBER].includes(role))
+    throw new InviteError('entitlement/bad-role', 'Role must be OWNER or BUILDER_MEMBER', 400);
+  const entitlement = { uid, role, grantedAt: now, grantedVia: 'owner-grant',
+    grantedBy: grantedBy || null, allowedModes: validateAllowedModes(allowedModes),
+    revokedAt: null };
+  await store.putEntitlement(uid, entitlement);
+  return entitlement;
 }
 
 export async function revokeEntitlement(store, uid, { now = Date.now() } = {}) {
@@ -89,5 +128,7 @@ export function memoryStore() {
     async putInvite(h, r) { invites.set(h, { ...r }); },
     async getEntitlement(uid) { return ents.get(uid) || null; },
     async putEntitlement(uid, r) { ents.set(uid, { ...r }); },
+    async listInvites() { return [...invites.values()].map((r) => ({ ...r })); },
+    async listEntitlements() { return [...ents.values()].map((r) => ({ ...r })); },
   };
 }

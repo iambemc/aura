@@ -53,3 +53,29 @@ Production adapter: src/firestore-rest.mjs (injectable fetch/token provider;
 service-account OAuth2 token provider is Phase 1 wiring, secret in Worker env).
 Account deletion: src/account-deletion.mjs plan+execute (Companion+Builder+platform).
 OWNER bootstrap: src/owner-bootstrap.mjs + scripts/rehearse-owner-bootstrap.mjs.
+
+## Functional backend additions (branch code, not deployed)
+- Model provider `src/model-provider.mjs`: Gemini generateContent over
+  injectable fetch; key only from caller-supplied secret/env
+  (`BUILDER_MODEL_API_KEY`/`GEMINI_API_KEY`), sent as `x-goog-api-key`
+  header, never in URL/logs/errors (redacted). Structured JSON via
+  `responseSchema`. `createFakeProvider` is a labeled test double only.
+- Agents `src/agents.mjs`: Architect/Coding/Debug/Security/Testing/
+  Learning, each own system prompt, declarative tools, Learn/Pro
+  permissions (Learn: no sensitive ops; Learning: none in either mode).
+  Orchestrator classifies intent, gates sensitive ops behind approval
+  (provider not called while gated; chat layer never executes), validates
+  structured output `{agent,summary,artifacts,state,approvalsNeeded,risks}`
+  (unproven tested/deployed/approved downgraded), emits audit events.
+- Owner endpoints (OWNER only, per-request server check, fail closed):
+  POST/GET /builder/invitations, POST /builder/invitations/expire|revoke
+  ({tokenHash}), GET /builder/entitlements,
+  POST /builder/entitlements/grant ({uid,role,allowedModes?}) |revoke
+  (self-revoke denied), GET /builder/audit?limit=, GET /builder/audit/verify
+  (503 when audit/list backing not configured).
+- Project inspection (ownership/share-checked, secrets redacted):
+  GET /builder/projects/{id}/context, GET .../files, GET .../files/{path}.
+- Learn/Pro server enforcement: entitlement `allowedModes` + project mode
+  bound the client-requested mode; Learn project/entitlement cannot
+  escalate to Pro (403). Chat state is now the structured state
+  (proposed|generated|approved), replacing `generated-not-tested`.

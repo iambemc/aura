@@ -62,14 +62,17 @@ Resources (988, Crisis Text Line, real support), Profile & Settings
 - Discreet entry: tiny dot bottom-right or Ctrl+Shift+B. The entry point
   is NEVER security — production access stays server-side, invitation-only,
   entitlement checked per request (existing Builder architecture).
-- Gate screen, then conversational helper overlay; six agents work behind
+- Authorization-check state (fail-closed when unavailable), then conversational helper overlay for entitled accounts only; six agents work behind
   the conversation; contextual drawer on demand. Builder history/context
   fully separate; Companion grief memories never enter Builder, and Builder
   project data never enters Companion.
 
 ## Preview implementation
-`index.html` in this folder: standalone, zero external resources, mock data
-labeled SIMULATED, demo gate code AURA-DEMO (mock only). It does not replace
+`index.html` in this folder: standalone, zero external resources. Companion
+and Builder chats are wired to their worker contracts when
+`window.AURA_CONFIG` is injected; default empty config = labeled SIMULATED
+offline fallback for Companion and fail-closed authorization for Builder
+(no demo credential anywhere in the UI). It does not replace
 live `index.html`; integrating this skin onto the real React app is a later,
 separately approved step that must preserve every existing handler.
 
