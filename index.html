@@ -369,6 +369,118 @@ const LoadingSpinner = () => (
     </div>
 );
 
+
+// ============================================================
+// AURA AI BRAIN (client) — structured context + canned fallback
+// Persona rules: workspace/grief-app-backend/AI-BRAIN.md (plain
+// language) and worker.js SYSTEM_PROMPT (authoritative, server-side).
+// Canned replies below follow the same brain format so Aura sounds
+// like Aura with or without the real AI connected.
+// ============================================================
+const readStoredJson = (keys) => {
+    for (const k of keys) {
+        try { const v = localStorage.getItem(k); if (v) return JSON.parse(v); } catch (e) {}
+    }
+    return null;
+};
+
+// Memory profile/log may live in account backend (memory logging) with
+// localStorage as offline fallback; read tolerantly from known keys.
+const getMemoryProfile = () => {
+    const mp = readStoredJson(['aura-memory-profile', 'aura-memoryProfile']);
+    if (!mp || typeof mp !== 'object') return null;
+    return {
+        lovedOneName: mp.lovedOneName || mp.name || '',
+        relationship: mp.relationship || '',
+        importantDates: Array.isArray(mp.importantDates) ? mp.importantDates : [],
+        supportPreferences: mp.supportPreferences || mp.support || '',
+        remember: mp.remember || mp.notes || ''
+    };
+};
+const getMemoryLogTitles = () => {
+    const log = readStoredJson(['aura-memory-log', 'aura-memoryLog', 'aura-memories']);
+    if (!Array.isArray(log)) return [];
+    return log.slice(-10).map(e => (e && (e.title || e.name)) || '').filter(Boolean);
+};
+const getMoodCheckIn = () => {
+    const m = readStoredJson(['aura-mood-checkin', 'aura-moodCheckIn', 'aura-checkin']);
+    if (!m || typeof m !== 'object') return null;
+    return { mood: m.mood || '', note: m.note || '' };
+};
+
+// Structured context sent to the worker with every chat message.
+// Schema documented in AI-BRAIN.md / SETUP.md. Titles only for the
+// memory log — stories stay in the app, not shipped per message.
+const buildBrainContext = () => {
+    const context = {};
+    const mp = getMemoryProfile();
+    if (mp && (mp.lovedOneName || mp.remember || mp.supportPreferences)) context.memoryProfile = mp;
+    const titles = getMemoryLogTitles();
+    if (titles.length) context.memoryLogTitles = titles;
+    const mood = getMoodCheckIn();
+    if (mood && mood.mood) context.moodCheckIn = mood;
+    return context;
+};
+
+// Canned fallback, same brain format: witness not fix, no platitudes,
+// one gentle question, loved one's name when set. Categories:
+// greeting, grief wave, guilt, anger, numbness, anniversary, sleep, default.
+const cannedBrainReply = (input, turn) => {
+    const mp = getMemoryProfile();
+    const name = mp && mp.lovedOneName ? mp.lovedOneName : '';
+    const them = name || 'them';
+    const t = (input || '').toLowerCase();
+    const pick = (arr) => arr[Math.abs(turn) % arr.length];
+    if (/\b(hi|hello|hey|good morning|good evening)\b/.test(t) && t.length < 40) {
+        return pick([
+            `Hello. I'm glad you're here. How is today sitting with you${name ? `, with ${name} on your mind` : ''}?`,
+            `Hi. No agenda here — we can talk, remember ${them}, or just sit with how today feels. Where would you like to start?`
+        ]);
+    }
+    if (/(guilt|guilty|should have|if only|my fault|blame myself)/.test(t)) {
+        return pick([
+            `Guilt shows up for so many grieving people, and it usually speaks loudest about how much you loved ${them} — not about what you actually did or didn't do. Would it help to say the "if only" part out loud here?`,
+            `That sounds like a heavy thought to carry alone. Hindsight knows things you couldn't have known then. What's the part that keeps replaying?`
+        ]);
+    }
+    if (/(angry|anger|mad|furious|unfair|rage)/.test(t)) {
+        return pick([
+            `Anger belongs in grief too — at the situation, at the unfairness of it, sometimes even at ${them} for leaving. You don't have to tidy it up here. What's the anger pointing at today?`,
+            `It makes sense to be angry. Something precious was taken and there's no one to hand the bill to. I'm here — say it however it comes out.`
+        ]);
+    }
+    if (/(numb|nothing|empty|blank|don't feel|dont feel|can't cry|cant cry)/.test(t)) {
+        return pick([
+            `Numbness is grief too — sometimes it's how the heart paces itself when the full weight would be too much at once. You don't have to force feeling anything here. How long has it felt this flat?`,
+            `Feeling nothing doesn't mean you loved ${them} any less. It often means you're carrying more than feelings can show right now. Would quiet company help, or a small memory of ${them}?`
+        ]);
+    }
+    if (/(anniversary|birthday|holiday|christmas|thanksgiving|today is|one year|a year ago)/.test(t)) {
+        return pick([
+            `Hard dates have a way of arriving in the body before the calendar. ${name ? `${name}'s ` : 'This '}day matters, and however you're marking it — or not marking it — is allowed. What feels truest for today?`,
+            `Days like this can hold love and ache in the same hour. Is there a small way you'd like to remember ${them} today, or would rest be the kinder plan?`
+        ]);
+    }
+    if (/(sleep|insomnia|awake|3 ?a\.?m|nightmare|dream)/.test(t)) {
+        return pick([
+            `Nights are often the hardest stretch — quiet house, loud thoughts. You're not alone in that. Is it falling asleep that's hard, or waking up to it all again?`,
+            `Grief and sleep fight each other; exhaustion makes everything sharper. No pressure to fix tonight. Would a slow breathing exercise help, or talking a while first?`
+        ]);
+    }
+    if (/(wave|overwhelmed|can't breathe|cant breathe|sobbing|crying|breakdown|too much)/.test(t)) {
+        return pick([
+            `This sounds like a big wave. You don't have to get through the whole ocean — just this minute. I'm here. Would slow breathing together help, or would you rather keep talking?`,
+            `Let it come. Crying is not falling apart; it's love with nowhere to go right now. What's hitting hardest in this moment?`
+        ]);
+    }
+    return pick([
+        `Thank you for trusting me with that. That sounds incredibly difficult. Would you like to tell me a little more about what today has been like?`,
+        `It's understandable to feel that way. There's no right way to grieve${name ? ` ${name}` : ''}. What's been the hardest part lately?`,
+        `I'm here, and I'm listening. Sometimes it helps to name one small thing — a memory of ${them}, a feeling, a moment from today. What's sitting heaviest right now?`,
+        `That makes sense. Grief can come in waves, and this sounds like one of them. Would a slow breath together help, or would you rather keep talking?`
+    ]);
+};
+
 // --- Chat View Component ---
 const ChatView = () => {
     // ... (This component remains the same as before) ...
@@ -407,15 +519,7 @@ const ChatView = () => {
             return;
         }
 
-        const cannedReply = () => {
-            const replies = [
-                "Thank you for trusting me with that. That sounds incredibly difficult. Would you like to tell me a little more about what today has been like?",
-                "It's completely understandable to feel that way. There's no right way to grieve. What's been the hardest part lately?",
-                "I'm here, and I'm listening. Sometimes it helps to name one small thing — a memory, a feeling, a moment from today. What's sitting heaviest right now?",
-                "That makes sense. Grief can come in waves, and this sounds like a big one. Would a slow breath together help, or would you rather keep talking?",
-            ];
-            return replies[messages.length % replies.length];
-        };
+        const cannedReply = () => cannedBrainReply(input, messages.length);
 
         // No proxy configured: gentle local listening reply.
         if (!GEMINI_PROXY_URL) {
@@ -432,7 +536,7 @@ const ChatView = () => {
             const response = await fetch(`${GEMINI_PROXY_URL}/chat`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message: input, history })
+                body: JSON.stringify({ message: input, history, context: buildBrainContext() })
             });
             if (!response.ok) throw new Error('Proxy error');
             const data = await response.json();
