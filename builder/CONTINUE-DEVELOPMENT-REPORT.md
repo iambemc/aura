@@ -52,3 +52,12 @@ Bootstrap rehearsal script executed successfully.
 ## Production confirmation
 Main untouched by this work; branch feature/aura-builder only.
 No deploy, no published rules, no credentials, no memory-logging changes.
+
+## UI direction correction (2026-12-27)
+Per Brittany + Sage: Builder redesigned from dashboard to hidden
+conversational developer helper integrated into Aura. Companion shell is
+the default; discreet entry (dot / Ctrl+Shift+B, never security); mock
+invitation gate; chat-first helper; six agents behind the conversation;
+contextual drawer for project/files/activity/approvals/audit; Learn/Pro
+toggle inside helper; inline approvals. Backend/security untouched.
+Not deployed; production and memory logging untouched.

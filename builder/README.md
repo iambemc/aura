@@ -50,3 +50,12 @@ npm run preview
 Then open **http://localhost:4173** in your browser. Stop with Ctrl+C.
 Port busy? `node serve.mjs 4174` then open http://localhost:4174.
 All data is local mock data; agent replies are labeled SIMULATED.
+
+## UI direction correction (2026-12-27)
+Aura Builder is a **hidden, invitation-only conversational developer
+helper** inside the Aura experience — not a traditional dashboard. The
+dashboard UI is superseded. `ui/index.html` now opens on the Companion
+shell; Builder is reached via a discreet dot or Ctrl+Shift+B, then a mock
+invitation gate (demo code `AURA-DEMO`; entry is never security —
+authorization stays server-side), then a chat-first helper with the six
+agents behind the conversation and a contextual workspace drawer.
