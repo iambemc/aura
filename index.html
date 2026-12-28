@@ -955,16 +955,46 @@ const ResourceHubView = ({ isPremium, setShowUpgradeModal }) => {
             audioPlayer.pause();
         }
 
+        // Warm, human voice — not robotic (see AI-BRAIN.md voice section).
+        // Prefer natural voices when the device offers them; speak
+        // sentence by sentence so pauses land like a person breathing.
+        const pickWarmVoice = () => {
+            const voices = window.speechSynthesis.getVoices() || [];
+            const prefs = ['Google US English', 'Samantha', 'Aria', 'Jenny', 'Zira', 'Karen', 'Moira', 'Fiona'];
+            for (const name of prefs) {
+                const v = voices.find(v => v.name && v.name.includes(name));
+                if (v) return v;
+            }
+            return voices.find(v => v.lang && v.lang.startsWith('en') && /female|woman/i.test(v.name))
+                || voices.find(v => v.lang && v.lang.startsWith('en'))
+                || null;
+        };
         const speakLocally = () => {
-            if ('speechSynthesis' in window) {
-                window.speechSynthesis.cancel();
-                const utterance = new SpeechSynthesisUtterance(meditation.script);
-                utterance.rate = 0.85;
-                utterance.onend = () => setActiveMeditation(null);
-                utterance.onerror = () => setActiveMeditation(null);
-                window.speechSynthesis.speak(utterance);
-            } else {
-                setActiveMeditation(null);
+            if (!('speechSynthesis' in window)) { setActiveMeditation(null); return; }
+            const synth = window.speechSynthesis;
+            synth.cancel();
+            const sentences = (meditation.script.match(/[^.!?]+[.!?]+\s*/g) || [meditation.script])
+                .map(x => x.trim()).filter(Boolean);
+            let remaining = sentences.length;
+            const speakAll = () => {
+                const voice = pickWarmVoice();
+                sentences.forEach((sentence) => {
+                    const u = new SpeechSynthesisUtterance(sentence);
+                    if (voice) u.voice = voice;
+                    u.rate = 0.92;   // unhurried, not dragging
+                    u.pitch = 1.0;   // natural pitch — no chipmunk, no monotone drop
+                    u.volume = 0.95;
+                    u.onend = () => { remaining -= 1; if (remaining <= 0) setActiveMeditation(null); };
+                    u.onerror = () => { remaining -= 1; if (remaining <= 0) setActiveMeditation(null); };
+                    synth.speak(u); // queued back-to-back = natural sentence pauses
+                });
+            };
+            // Voices often load async on first use.
+            if (synth.getVoices().length) speakAll();
+            else {
+                let started = false;
+                synth.onvoiceschanged = () => { if (!started) { started = true; speakAll(); } };
+                setTimeout(() => { if (!started) { started = true; speakAll(); } }, 600);
             }
         };
 
