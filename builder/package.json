@@ -1,0 +1,15 @@
+{
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^3.0.0",
+    "firebase": "^11.0.0",
+    "firebase-tools": "^13.0.0"
+  },
+  "name": "aura-builder-prep",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/builder-prep.test.mjs tests/review.test.mjs tests/continue.test.mjs",
+    "test:emulator": "firebase emulators:exec --only firestore \"node --test tests/firestore-rules.emulator.test.mjs\"",
+    "rehearse:bootstrap": "node scripts/rehearse-owner-bootstrap.mjs"
+  },
+  "type": "module"
+}

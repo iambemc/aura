@@ -1,0 +1,144 @@
+rules_version = '2';
+// DRAFT — NOT PUBLISHED. Aura dual-experience separation rules.
+// Companion paths preserved verbatim in behavior from ../firestore.rules;
+// platform/ + builder/ subtrees added. Entitlements/invitations/audit are
+// SERVER-ONLY writes (Admin SDK / worker service credentials bypass rules;
+// clients can never grant themselves Builder access).
+// Frontend hiding is NOT authorization: these rules + worker checks enforce.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    // Entitlement check via mirror doc (custom claims alternative: request.auth.token.role)
+    function entitlement() {
+      return get(/databases/$(database)/documents/platform/entitlements/$(request.auth.uid)).data;
+    }
+    function isBuilder() {
+      return signedIn()
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && exists(/databases/$(database)/documents/platform/entitlements/$(request.auth.uid))
+        && entitlement().revokedAt == null
+        && entitlement().role in ['OWNER', 'BUILDER_MEMBER'];
+    }
+    function isPlatformOwner() { return isBuilder() && entitlement().role == 'OWNER'; }
+
+    // ============ COMPANION (preserved; see ../firestore.rules) ============
+    match /artifacts/{appId}/users/{userId}/journalEntries/{entryId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['title','content','timestamp','id'])
+        && request.resource.data.title is string && request.resource.data.title.size() <= 300
+        && request.resource.data.content is string && request.resource.data.content.size() <= 20000;
+    }
+    match /artifacts/{appId}/users/{userId}/memoryProfile/{docId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId) && docId == 'profile'
+        && request.resource.data.keys().hasOnly(['lovedOneName','relationship','birthday',
+             'passingDate','anniversary','supportPreferences','remember','importantDates','updatedAt'])
+        && request.resource.data.lovedOneName is string
+        && request.resource.data.lovedOneName.size() <= 200;
+    }
+    match /artifacts/{appId}/users/{userId}/memoryLog/{entryId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['title','story','memoryDate','timestamp'])
+        && request.resource.data.title is string && request.resource.data.title.size() <= 300
+        && request.resource.data.story is string && request.resource.data.story.size() <= 20000;
+    }
+    match /artifacts/{appId}/users/{userId}/blockedAuthors/{blockedUid} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['blockedUid','timestamp'])
+        && request.resource.data.blockedUid == blockedUid;
+    }
+    match /artifacts/{appId}/public/data/remembranceWall/{storyId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['content','hearts','timestamp','authorId'])
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.hearts == 0
+        && request.resource.data.content is string
+        && request.resource.data.content.size() > 0
+        && request.resource.data.content.size() <= 5000;
+      allow update: if signedIn() && (
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hearts'])
+          && request.resource.data.hearts == resource.data.hearts + 1)
+        || (resource.data.authorId == request.auth.uid
+          && request.resource.data.authorId == resource.data.authorId
+          && request.resource.data.hearts == resource.data.hearts
+          && request.resource.data.content is string
+          && request.resource.data.content.size() <= 5000));
+      allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
+    }
+    match /artifacts/{appId}/public/data/reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['postId','postAuthorId','reporterId','reason','timestamp'])
+        && request.resource.data.reporterId == request.auth.uid;
+      allow read, update, delete: if false;
+    }
+
+    // ============ PLATFORM (shared infra; server-only writes) ============
+    match /platform/entitlements/{uid} {
+      allow read: if isOwner(uid) || isPlatformOwner();
+      allow write: if false; // server only: invitation redeem / owner admin via worker
+    }
+    match /platform/invitations/{tokenHash} {
+      allow read, write: if false; // server only; hashes never client-visible
+    }
+    match /platform/audit/{entryId} {
+      allow read: if isPlatformOwner();
+      allow write: if false; // server only, append-only by construction
+    }
+    match /platform/users/{uid} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['displayName','createdAt','preferences'])
+        && !('role' in request.resource.data); // role lives in entitlements only
+      allow delete: if isOwner(uid);
+    }
+
+    // ============ BUILDER (invitation-only; no Companion data here) ============
+    match /builder/projects/{projectId} {
+      allow read: if isBuilder() && (resource.data.ownerUid == request.auth.uid
+        || (resource.data.shareUids is list && request.auth.uid in resource.data.shareUids));
+      allow create: if isBuilder()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['ownerUid','name','mode','techStack',
+             'requirements','shareUids','createdAt','updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 200;
+      // Second review: update was field-unrestricted (owner could inject
+      // arbitrary/grief fields, unvalidated shareUids). Now allowlisted.
+      allow update: if isBuilder() && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.keys().hasOnly(['ownerUid','name','mode','techStack',
+             'requirements','shareUids','createdAt','updatedAt'])
+        && request.resource.data.shareUids is list
+        && request.resource.data.shareUids.size() <= 20
+        && request.resource.data.name is string && request.resource.data.name.size() <= 200;
+      allow delete: if isBuilder() && resource.data.ownerUid == request.auth.uid;
+
+      match /conversations/{convId} {
+        allow read: if isBuilder()
+          && get(/databases/$(database)/documents/builder/projects/$(projectId)).data.ownerUid == request.auth.uid;
+        allow create, update: if isBuilder()
+          && get(/databases/$(database)/documents/builder/projects/$(projectId)).data.ownerUid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['messages','createdAt','updatedAt']);
+        allow delete: if isBuilder()
+          && get(/databases/$(database)/documents/builder/projects/$(projectId)).data.ownerUid == request.auth.uid;
+      }
+      match /agentRuns/{runId} {
+        allow read: if isBuilder()
+          && get(/databases/$(database)/documents/builder/projects/$(projectId)).data.ownerUid == request.auth.uid;
+        allow write: if false; // server only: orchestrator records runs
+      }
+    }
+    match /builder/profiles/{uid} {
+      allow read, delete: if isBuilder() && isOwner(uid);
+      allow create, update: if isBuilder() && isOwner(uid)
+        && request.resource.data.keys().hasOnly(['mode','techPreferences','updatedAt']);
+    }
+
+    match /{document=**} { allow read, write: if false; }
+  }
+}
